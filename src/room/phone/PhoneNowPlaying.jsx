@@ -7,6 +7,7 @@ import { useProgress } from '../../hooks/useProgress';
 import { usePlayingFrom, playingFromLabel } from '../../hooks/usePlayingFrom';
 import { togglePlay, next, previous, seek, setVolume } from '../../services/spotify/playbackController';
 import { getBlurredBackdrop } from '../../utils/blurBackdrop';
+import { lightnessForArt } from '../../views/ZenMode/palette';
 import { formatTime } from '../../utils/formatTime';
 import LikeButton from '../../components/LikeButton';
 import QueueColumn from '../QueueColumn';
@@ -106,6 +107,15 @@ export default function PhoneNowPlaying({ bottomInset }) {
     return () => { gone = true; };
   }, [art]);
   const washUrl = wash.art === art ? wash.url : null;
+  // a pale cover's light is dimmed under the light words and controls, as in the room (27 Nov)
+  const [light, setLight] = useState({ art: null, value: 0 });
+  useEffect(() => {
+    if (!art) return undefined;
+    let gone = false;
+    lightnessForArt(art).then((value) => { if (!gone) setLight({ art, value }); });
+    return () => { gone = true; };
+  }, [art]);
+  const dimPale = light.art === art ? Math.max(0, Math.min(0.6, (light.value - 0.22) * 1.05)) : 0;
 
   const device = isLocalActive ? 'This phone' : activeDevice?.name || 'Choose where it plays';
   // with the lyrics button switched off in Settings there would be no way to put them away
@@ -114,9 +124,10 @@ export default function PhoneNowPlaying({ bottomInset }) {
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ background: 'var(--room-ink)', color: 'var(--room-paper)', fontFamily: 'var(--font-room)' }}>
       {washUrl && <div aria-hidden="true" className="absolute inset-0 scale-110 bg-cover bg-center opacity-55" style={{ backgroundImage: `url(${washUrl})` }} />}
+      <div aria-hidden="true" className="absolute inset-0 bg-black transition-opacity duration-1000" style={{ opacity: dimPale }} />
       <div aria-hidden="true" className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(13,12,18,0.25), rgba(13,12,18,0.55) 55%, var(--room-ink))' }} />
 
-      <div className="relative flex h-full flex-col px-6 pt-[calc(env(safe-area-inset-top)+14px)]" style={{ paddingBottom: bottomInset }}>
+      <div className="room-ink relative flex h-full flex-col px-6 pt-[calc(env(safe-area-inset-top)+14px)]" style={{ paddingBottom: bottomInset }}>
         {/* where it comes from and where it plays; nothing to drag up here, the top edge is the system's */}
         <div className="flex items-center justify-between gap-4">
           <p className="room-mono flex min-w-0 items-center gap-2.5 text-[var(--room-faint)]"><JomifyMark size={20} className="-ml-1" /><span className="truncate">{from ? playingFromLabel(from).replace(/^Playing from /, 'From ') : ''}</span></p>
@@ -164,7 +175,7 @@ export default function PhoneNowPlaying({ bottomInset }) {
           <div className="mt-1 flex items-center justify-between" data-control>
             {/* the sides are the same width so Play stays in the middle */}
             <span className="flex w-[76px] items-center">
-              {show('lyrics') && <button type="button" onClick={() => setPlaybackSetting('phoneLyrics', !lyricsOn)} aria-pressed={lyricsOn} aria-label={lyricsOn ? 'Hide lyrics' : 'Show lyrics'} className={`grid h-11 w-11 place-items-center ${lyricsOn ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)]'}`}><Mic2 className="h-5 w-5" /></button>}
+              {show('lyrics') && <button type="button" onClick={() => setPlaybackSetting('phoneLyrics', !lyricsOn)} aria-pressed={lyricsOn} aria-label={lyricsOn ? 'Hide lyrics' : 'Show lyrics'} className={`grid h-11 w-11 place-items-center ${lyricsOn ? 'text-[var(--room-paper)]' : 'text-[var(--room-tool)]'}`}><Mic2 className="h-5 w-5" /></button>}
             </span>
             <div className="flex items-center gap-5">
               {show('previous') ? <button type="button" onClick={previous} aria-label="Previous" className="room-press grid h-11 w-11 place-items-center text-[var(--room-dim)]"><SkipBack className="h-6 w-6" /></button> : <span aria-hidden="true" className="h-11 w-11" />}

@@ -14,7 +14,7 @@ import ZenStage from './ZenStage';
 import { ZenFocusLyricsLite, ZenPlainLyrics } from './ZenLyricsDom';
 import { TRACK_DRAG_TYPE } from '../../utils/spotifyUri';
 import LikeButton from '../../components/LikeButton';
-import { FALLBACK_PALETTE, paletteCss, paletteForArt } from './palette';
+import { FALLBACK_PALETTE, paletteCss, paletteForArt, lightnessForArt } from './palette';
 import { beatAt, canHearComputer, hearComputer } from './zenPulse';
 import { soundFeaturesFor } from '../../services/soundFeatures';
 import { usePartyStore } from '../../store/partyStore';
@@ -201,9 +201,11 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
 
   // The light's colours, from the cover
   const [palette, setPalette] = useState(FALLBACK_PALETTE);
+  const [coverLight, setCoverLight] = useState({ art: null, value: 0 });
   useEffect(() => {
     let cancelled = false;
     paletteForArt(albumArtUrl).then((p) => { if (!cancelled) setPalette(p); });
+    lightnessForArt(albumArtUrl).then((value) => { if (!cancelled) setCoverLight({ art: albumArtUrl, value }); });
     return () => { cancelled = true; };
   }, [albumArtUrl]);
   const colours = paletteCss(palette);
@@ -421,6 +423,10 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
         </div>
       )}
 
+      {/* A pale cover's light is dimmed under the room's light words and controls (Jack's dad, 27
+          Nov: a white-and-grey cover left them unreadable); a dark or colourful one is untouched */}
+      {(room || roomGhost) && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[4] bg-black transition-opacity duration-1000" style={{ opacity: coverLight.art === albumArtUrl ? Math.max(0, Math.min(0.6, (coverLight.value - 0.22) * 1.05)) : 0 }} />}
+
       {/* Up from black */}
       <motion.div aria-hidden="true" className="absolute inset-0 z-[5] bg-black pointer-events-none" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: reducedMotion ? 0.3 : 1.6, ease: 'easeOut' }} />
 
@@ -431,8 +437,8 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
            full the room leaves and the Room's strip stands in. One tempo for all of it. */}
         <main
           className={roomLayout === 'full'
-            ? 'absolute right-0 top-0 z-10 flex h-full w-[24%] flex-col px-8 py-8'
-            : 'relative z-10 flex h-full w-full items-center gap-[4%]'}
+            ? 'room-ink absolute right-0 top-0 z-10 flex h-full w-[24%] flex-col px-8 py-8'
+            : 'room-ink relative z-10 flex h-full w-full items-center gap-[4%]'}
           style={roomLayout === 'full' ? undefined : { paddingLeft: roomLayout === 'half' ? 'calc(58px + 300px + 4%)' : (inRoom && !zenGhost ? 'calc(58px + 4%)' : '5%'), paddingRight: '5%' }}
         >
           {/* Every part carries `layout`: when the layout changes (rest, half, full) the parts
@@ -482,7 +488,9 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
               transition={ROOM_LAYOUT}
               ref={roomGhost ? undefined : boxRef}
               aria-label="Lyrics"
-              className="relative overflow-hidden"
+              // clipped above and below only: the waiting dots sit on the left edge and overflow-hidden
+              // cut their glow in half (Jack, 27 Nov)
+              className="relative [clip-path:inset(0_-3rem)]"
               style={{ height: split ? (roomLayout === 'full' ? '24vh' : roomLayout === 'half' ? '22vh' : '26vh') : 0, marginTop: split ? (roomLayout === 'full' ? 14 : 28) : 0, }}
             >
               <p className="sr-only" aria-live="off">{sungLine || ''}</p>
@@ -499,7 +507,7 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
               // floats on a row of its own. At full (the side column) the volume is the icon,
               // with its slider rising over it.
               const narrow = roomLayout === 'full';
-              const tool = 'text-[var(--room-faint)] transition-colors hover:text-[var(--room-dim)]';
+              const tool = 'text-[var(--room-tool)] transition-colors hover:text-[var(--room-paper)]';
               const c = {
                 like: currentTrack?.id && <span key="like" className="room-like flex items-center [&_button]:p-0 [&_svg]:h-[17px] [&_svg]:w-[17px]"><LikeButton trackId={currentTrack.id} /></span>,
                 add: currentTrack?.uri && <button key="add" type="button" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); useUserStore.getState().setContextMenu({ type: 'track', track: currentTrack, picker: 'add', x: r.left, y: r.bottom + 8 }); }} aria-label="Add to playlist" title="Add to playlist" className={tool}><ListPlus className="h-[17px] w-[17px]" /></button>,
@@ -513,7 +521,7 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
                 ),
                 next: <button key="next" onClick={nextTrack} aria-label="Next" className="room-press text-[var(--room-dim)] transition-colors hover:text-[var(--room-paper)]"><SkipForward className="h-5 w-5" /></button>,
                 repeat: <RepeatToggle key="repeat" size={17} />,
-                lyrics: <button key="lyrics" onClick={() => setShowLyrics(!showLyrics)} aria-label={showLyrics ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={showLyrics} className={`transition-colors ${showLyrics ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'}`}><Mic2 className="h-[17px] w-[17px]" /></button>,
+                lyrics: <button key="lyrics" onClick={() => setShowLyrics(!showLyrics)} aria-label={showLyrics ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={showLyrics} className={`transition-colors ${showLyrics ? 'text-[var(--room-paper)]' : 'text-[var(--room-tool)] hover:text-[var(--room-paper)]'}`}><Mic2 className="h-[17px] w-[17px]" /></button>,
                 volume: (() => {
                   const mute = <button onClick={toggleMute} disabled={!volumeSupported} aria-label={volumeValue === 0 ? 'Unmute' : 'Mute'} className={`${tool} disabled:opacity-40`}>{volumeValue === 0 ? <VolumeX className="h-[17px] w-[17px]" /> : <Volume2 className="h-[17px] w-[17px]" />}</button>;
                   const range = (cls) => <input type="range" min="0" max="100" value={volumeValue} onChange={(e) => applyVolume(parseInt(e.target.value, 10))} disabled={!volumeSupported} aria-label="Volume" className={`zen-range ${cls}`} style={{ '--v': `${volumeValue}%` }} />;

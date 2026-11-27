@@ -12,7 +12,7 @@ export function ShuffleToggle({ size = 18, className = '' }) {
   const on = usePlayerStore((s) => s.isShuffled);
   return (
     <button type="button" onClick={() => toggleShuffle()} aria-pressed={on} aria-label={on ? 'Shuffle: on' : 'Shuffle: off'} title={on ? 'Shuffle: on' : 'Shuffle: off'}
-      className={`room-press relative grid place-items-center transition-colors ${on ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'} ${className}`}>
+      className={`room-press relative grid place-items-center transition-colors ${on ? 'text-[var(--room-paper)]' : 'text-[var(--room-tool)] hover:text-[var(--room-paper)]'} ${className}`}>
       <Shuffle style={{ width: size, height: size }} />
       <Dot on={on} />
     </button>
@@ -25,7 +25,7 @@ export function RepeatToggle({ size = 18, className = '' }) {
   const Icon = mode === 2 ? Repeat1 : Repeat;
   return (
     <button type="button" onClick={() => cycleRepeat()} aria-pressed={mode !== 0} aria-label={label} title={label}
-      className={`room-press relative grid place-items-center transition-colors ${mode ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'} ${className}`}>
+      className={`room-press relative grid place-items-center transition-colors ${mode ? 'text-[var(--room-paper)]' : 'text-[var(--room-tool)] hover:text-[var(--room-paper)]'} ${className}`}>
       <Icon style={{ width: size, height: size }} />
       <Dot on={mode !== 0} />
     </button>

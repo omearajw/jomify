@@ -315,6 +315,8 @@
   --room-paper: #f1efe9;
   --room-dim: rgba(241, 239, 233, 0.5);
   --room-faint: rgba(241, 239, 233, 0.28);
+  /* a playback control at rest: faint was lost on a pale cover's light (Jack's dad, 27 Nov) */
+  --room-tool: rgba(241, 239, 233, 0.62);
   --room-mark: 0.5;  /* the mark's strength: as the rail's words */
   --room-plane: rgba(12, 12, 18, 0.78);
   --room-hair: rgba(241, 239, 233, 0.08);
@@ -388,11 +390,17 @@ input, textarea, [contenteditable="true"], [contenteditable=""] { -webkit-user-s
   --room-paper: #ffffff;
   --room-dim: rgba(255, 255, 255, 0.78);
   --room-faint: rgba(255, 255, 255, 0.6);
+  --room-tool: rgba(255, 255, 255, 0.85);
   --room-mark: 0.8;
   --room-plane: rgb(12, 12, 16);
   --room-hair: rgba(255, 255, 255, 0.22);
 }
 :root[data-contrast="high"] { --room-solid: rgb(8, 8, 10); }
+/* The room's words and controls over the cover's light: a soft shadow under each, so a pale
+   patch never takes them away. Not under Play, whose dark glyph sits on its own white disc. */
+.room-ink { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45); }
+.room-ink [data-control] svg:not(.room-turn) { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)); }
+.room-ink .room-like button:not([aria-pressed="true"]) svg { color: var(--room-tool); }
 :root[data-contrast="high"] .room-mono { font-size: 12px; letter-spacing: 0.05em; }
 
 /* The pieces every screen shares, on the language (DESIGN.md §11): a solid plane with a hair of

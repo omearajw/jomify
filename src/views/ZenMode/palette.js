@@ -86,6 +86,28 @@ export function paletteForArt(url) {
   return work;
 }
 
+// How light the cover is overall, 0 to 1 (relative luminance, averaged). The room's words and
+// controls are light, so a pale cover's light behind them needs dimming (Jack's dad, 27 Nov).
+const lightCache = new Map();
+export function lightnessForArt(url) {
+  if (!url) return Promise.resolve(0);
+  if (lightCache.has(url)) return lightCache.get(url);
+  const work = loadArt(url).then((img) => {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, 32, 32);
+    const px = ctx.getImageData(0, 0, 32, 32).data;
+    const lin = (v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    let sum = 0;
+    for (let k = 0; k + 3 < px.length; k += 4) sum += 0.2126 * lin(px[k]) + 0.7152 * lin(px[k + 1]) + 0.0722 * lin(px[k + 2]);
+    return sum / (px.length / 4);
+  }).catch(() => 0);
+  lightCache.set(url, work);
+  return work;
+}
+
 // For CSS: the accent (a light tint of the main colour) and its glow
 export function paletteCss([c1]) {
   const to255 = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255);
