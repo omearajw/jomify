@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 // One tooltip for the whole app, on the room's language: a small solid plane with the control's
 // name, after the pointer has rested on it for a moment. It reads what is already there, so no
 // control has to opt in: an icon-only button's aria-label (a button with words on it needs no
-// name), or a `title` (whose native tooltip it replaces), or `data-tip` for a hint written for it.
+// name), or a `title` (whose native tooltip it replaces), or `data-tip` for a hint written for it;
+// `data-no-tip` on a control or its group turns it off.
 // Touch has no hover, so it shows only for a mouse or a pen; a press, a scroll or a key hides it.
 
 const DELAY_MS = 550;
@@ -19,6 +20,9 @@ function tipOf(el) {
 }
 
 function targetOf(node) {
+  // a control that shows its own thing on hover (the room's volume slider) opts out, with all
+  // that is inside it
+  if (node?.closest?.('[data-no-tip]')) return null;
   for (let el = node; el && el !== document.body; el = el.parentElement) {
     if (!(el instanceof HTMLElement)) continue;
     if (el.dataset.tip || el.hasAttribute('title') || el.dataset.tipTitle) return el;

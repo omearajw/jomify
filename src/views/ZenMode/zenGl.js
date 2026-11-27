@@ -182,28 +182,57 @@ ${Array.from({ length: ITEMS }, (_, i) => `  v += lit(tx${i}, bx${i}, pr${i}, tl
 const FONT_FAMILY = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 export const lineFont = (px) => `800 ${px}px ${FONT_FAMILY}`;
 
-// Words onto rows no wider than maxW (device pixels)
+// Words onto rows no wider than maxW (device pixels). A word wider than the row on its own (a
+// held "Woooooah-oh-oh-oh") ran past the box and under the queue (Jack, 27 Nov): fitBig shrinks
+// the type for it first, and only a word still too wide at the smallest size is broken, after
+// its hyphens where it has them. rows.glued holds the rows that carry on a word, which have no
+// space before them, so wordStops can count characters across the break.
 export function wrapRows(ctx, text, maxW) {
   const rows = [];
+  const glued = new Set();
   let row = '';
+  const pieces = (word) => {
+    if (ctx.measureText(word).width <= maxW) return [word];
+    const out = [];
+    for (const part of word.split('-').map((x, i, all) => (i < all.length - 1 ? `${x}-` : x)).filter(Boolean)) {
+      let chunk = '';
+      for (const ch of part) {
+        if (chunk && ctx.measureText(chunk + ch).width > maxW) { out.push(chunk); chunk = ch; } else chunk += ch;
+      }
+      if (chunk) out.push(chunk);
+    }
+    return out;
+  };
   for (const word of String(text).split(/\s+/).filter(Boolean)) {
-    const next = row ? `${row} ${word}` : word;
-    if (row && ctx.measureText(next).width > maxW) { rows.push(row); row = word; } else row = next;
+    pieces(word).forEach((piece, k) => {
+      const next = row ? `${row}${k ? '' : ' '}${piece}` : piece;
+      if (row && ctx.measureText(next).width > maxW) {
+        rows.push(row);
+        if (k) glued.add(rows.length);
+        row = piece;
+      } else row = next;
+    });
   }
   if (row) rows.push(row);
+  rows.glued = glued;
   return rows;
 }
 
+// the widest stretch that cannot break: a word, or the part of one between its hyphens
+const widestWord = (ctx, text) => Math.max(0, ...String(text ?? '').split(/\s+/).flatMap((w) => w.split('-').map((x, i, all) => (i < all.length - 1 ? `${x}-` : x))).filter(Boolean).map((w) => ctx.measureText(w).width));
+
 // The largest size, up to `big`, at which the sung line and the small ones either side fit the
 // box's height (device pixels), laid out as layoutFocus does: the sung line centred, the others a
-// gap above and below. Sized from the width alone, a long line wrapped past the box, over the
+// gap above and below, with no word wider than the box. Sized from the width alone, a long line wrapped past the box, over the
 // song's name and the controls (Jack, 20 Oct). Never below `least`.
 let fitCtx = null;
 export function fitBig({ cur, prev, next, big, maxW, maxH, smallRatio, least }) {
   fitCtx = fitCtx || document.createElement('canvas').getContext('2d');
   const height = (text, px) => { fitCtx.font = lineFont(px); return Math.max(1, wrapRows(fitCtx, text, maxW).length) * px * 1.1; };
+  const narrow = (text, px) => { if (text == null) return true; fitCtx.font = lineFont(px); return widestWord(fitCtx, text) <= maxW; };
   const fits = (px) => {
     const small = Math.round(px * smallRatio);
+    if (!narrow(cur, px) || !narrow(prev, small) || !narrow(next, small)) return false;
     const side = Math.max(prev == null ? 0 : height(prev, small), next == null ? 0 : height(next, small));
     return height(cur ?? '', px) / 2 + (side ? px * 0.55 + side : 0) <= maxH / 2;
   };

@@ -27,6 +27,7 @@ import { log } from '../debugLog';
 
 import * as referee from './pauseReferee';
 import * as errorSkip from './errorSkip';
+import { installSignal, onSignalBack, signalLost, useSignal } from '../signal';
 const SDK_SCRIPT_ID = 'spotify-player-script';
 const SDK_SCRIPT_SRC = 'https://sdk.scdn.co/spotify-player.js';
 const SDK_READY_TIMEOUT_MS = 15000;
@@ -89,10 +90,14 @@ const inCooldown = () => {
   return Boolean(until && Date.now() < until);
 };
 const interpolatedPosition = () => {
-  const { playbackState, positionAt } = player();
+  const { playbackState, positionAt, isLocalActive } = player();
   if (!playbackState) return 0;
   if (playbackState.paused) return playbackState.position;
-  return Math.min(playbackState.duration || Infinity, playbackState.position + (Date.now() - positionAt));
+  // with no signal, as the bar does (useProgress): this browser's player is asked each second,
+  // another device's position stops where it was when the signal went
+  const { lost, since } = useSignal.getState();
+  const end = lost ? (isLocalActive ? positionAt : Math.max(positionAt, since)) : Date.now();
+  return Math.min(playbackState.duration || Infinity, playbackState.position + Math.max(0, end - positionAt));
 };
 
 let sdkInitialised = false;
@@ -484,6 +489,9 @@ function initLocalPlayer() {
     rebuildTimer = setTimeout(() => {
       rebuildTimer = null;
       if (player().sdkStatus === 'ready') return;
+      // with no signal a reload cannot load Spotify's script, and a failed load used to leave the
+      // player dead until Jomify was reopened: wait, and reconnect when the signal is back
+      if (signalLost()) { log('sdk', 'no signal: not reloading the player; it reconnects when the signal is back'); return; }
       log('sdk', 'the player did not come back after reconnecting; reloading it');
       hardRebuild();
     }, SDK_RECONNECT_DEADLINE_MS);
@@ -495,7 +503,13 @@ function initLocalPlayer() {
     script.id = SDK_SCRIPT_ID;
     script.src = SDK_SCRIPT_SRC;
     script.async = true;
-    script.onerror = () => fail('the SDK script could not be loaded');
+    script.onerror = () => {
+      if (!signalLost()) { fail('the SDK script could not be loaded'); return; }
+      log('sdk', "no signal: Spotify's player script could not be loaded; trying again when the signal is back");
+      script.remove();
+      player().setSdkStatus('reconnecting');
+      const off = onSignalBack(() => { off(); loadScript(); });
+    };
     document.body.appendChild(script);
   };
   // From scratch: the old iframe (and the connection inside it) goes, and the script runs again,
@@ -525,6 +539,8 @@ function initLocalPlayer() {
     for (const wait of SDK_LISTED_CHECKS_MS) {
       await new Promise((r) => setTimeout(r, wait));
       if (mine !== listedCheck || player().deviceId !== deviceId || player().sdkStatus !== 'ready') return;
+      // with no signal Spotify's list says nothing about the player either way
+      if (signalLost()) return;
       const t = token();
       if (!t) return;
       let devices;
@@ -915,7 +931,30 @@ function setPresence(mode) {
 
 // --- Lifecycle -----------------------------------------------------------------------------
 
+// While the signal is gone, the bar follows what this browser's player is really doing: it plays
+// on through what it has buffered (about 12 s) and then stops, and the bar stops with it
+let signalWatch = null;
+function followPlayerWithoutSignal() {
+  const s = player();
+  if (!s.isLocalActive || !s.player?.getCurrentState) return;
+  s.player.getCurrentState().then((st) => {
+    if (!st || !signalLost()) return;
+    usePlayerStore.setState((p) => (p.playbackState ? { playbackState: { ...p.playbackState, position: st.position }, positionAt: Date.now() } : {}));
+  }).catch(() => {});
+}
+
 export function startPlaybackController() {
+  installSignal();
+  useSignal.subscribe((st, prev) => {
+    if (st.lost === prev.lost) return;
+    clearInterval(signalWatch);
+    signalWatch = st.lost ? setInterval(followPlayerWithoutSignal, 1000) : null;
+  });
+  // back: the player reconnects now rather than at the end of its backoff, and the bar catches up
+  onSignalBack(() => {
+    reviveLocalPlayer?.();
+    refreshSoon();
+  });
   referee.installPauseReferee({
     // paused, and not known to be playing on another device (a drop leaves it unknown)
     isPausedHere: () => {

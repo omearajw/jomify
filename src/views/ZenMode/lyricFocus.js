@@ -99,7 +99,8 @@ export function wordStops(ctx, rows, widths, words) {
   const total = widths.reduce((s, v) => s + v, 0) || 1;
   const starts = [];
   let offset = 0;
-  rows.forEach((r, i) => { starts.push(offset); offset += r.length + (i < rows.length - 1 ? 1 : 0); });
+  // (a row that carries on a broken word has no space before it: wrapRows' rows.glued)
+  rows.forEach((r, i) => { starts.push(offset); offset += r.length + (i < rows.length - 1 && !rows.glued?.has(i + 1) ? 1 : 0); });
   const before = rows.map((_, i) => widths.slice(0, i).reduce((s, v) => s + v, 0));
   const place = (c, end) => {
     let i = rows.length - 1;

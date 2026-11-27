@@ -161,6 +161,10 @@ export function useSevenView() {
     () => sevens.find(s => s.playlistId === activePlaylistId) || null,
     [sevens, activePlaylistId]
   );
+  // the Seven the room's Sevens control shortlists into by default is the one last opened
+  useEffect(() => {
+    if (thisSeven?.playlistId && useUserStore.getState().playbackSettings?.lastSeven !== thisSeven.playlistId) useUserStore.getState().setPlaybackSetting('lastSeven', thisSeven.playlistId);
+  }, [thisSeven?.playlistId]);
   const poolPlaylistId = thisSeven?.poolPlaylistId || '';
   const setPoolPlaylistId = (id) => {
     setPoolError('');
@@ -374,7 +378,8 @@ const turnIndicator = useMemo(() => {
 
   // --- PUBLISH HANDLER ---
   const handlePublishSeven = async () => {
-    if (stagedSeven.length !== 7 || !token || !activePlaylistId) return;
+    // seven or more: past seven is warned about where it is sent from, not refused
+    if (stagedSeven.length < 7 || !token || !activePlaylistId) return;
     setPublishError('');
     setIsPublishing(true);
     try {

@@ -1,4 +1,5 @@
 import { log } from '../debugLog';
+import { signalLost, onSignalBack } from '../signal';
 
 // Why did the music pause, and should it start again? One place decides, for this browser's own
 // player. It replaces eleven pieces that each guessed and each had their own timer (see the
@@ -16,9 +17,9 @@ import { log } from '../debugLog';
 //   unknown     none of the above
 //
 // and one rule each: only "network" and "stalled" ever start the music again. "network" keeps
-// trying until the connection is back, for up to two minutes; anything you do, a change of
-// audio outputs, or the music moving elsewhere ends the trying at once. Every decision is logged
-// with its cause.
+// trying for as long as the signal is gone (Jack, 27 Nov: it used to give up after two minutes),
+// and for two minutes once it is back; anything you do, a change of audio outputs, or the music
+// moving elsewhere ends the trying at once. Every decision is logged with its cause.
 
 const DEVICE_WINDOW_MS = 2500;   // an output change this close to a pause caused it
 const NETWORK_WINDOW_MS = 15000; // a network sign this recent counts
@@ -124,7 +125,7 @@ async function judge({ song, position, newSong, wasPlaying }) {
   if (recent(lastCommandAt, 3000)) { decide('you', song, 'a Jomify command came just before'); return; }
   const where = await deps.whereIsMusic().catch(() => null);
   if (where && where.elsewhere) { decide('elsewhere', song, `Spotify says it is on ${where.name || 'another device'}`); return; }
-  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const offline = (typeof navigator !== 'undefined' && navigator.onLine === false) || signalLost();
   if (offline || !connected || recent(lastNetworkAt, NETWORK_WINDOW_MS) || (loadingSince && now() - loadingSince > 500) || where === null) {
     const sign = offline ? 'the browser is offline' : !connected ? 'the player is off Spotify Connect' : loadingSince ? 'it was loading when it stopped' : where === null ? 'Spotify could not be reached' : lastNetworkWhat;
     decide('network', song, sign);
@@ -150,7 +151,7 @@ function startRecovering(song) {
   stopRecovering('a new network pause');
   recovering = { song, until: now() + RETRY_FOR_MS, timer: null };
   // the connection may already be back by the time the pause is judged: try at once
-  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const online = (typeof navigator === 'undefined' || navigator.onLine !== false) && !signalLost();
   if (online && connected) recovering.timer = setTimeout(() => tryRestart('the connection is already back'), 300);
   else schedule();
 }
@@ -163,9 +164,11 @@ function schedule() {
 
 async function tryRestart(why) {
   if (!recovering) return;
+  // the two minutes run from when the signal is back: with none, it keeps on trying
+  if (signalLost()) recovering.until = now() + RETRY_FOR_MS;
   if (now() > recovering.until) { stopRecovering('two minutes passed without the connection coming back'); return; }
   if (!deps?.isPausedHere()) { stopRecovering('it is playing again, or no longer here'); return; }
-  const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const online = (typeof navigator === 'undefined' || navigator.onLine !== false) && !signalLost();
   if (!online || !connected) { schedule(); return; }
   const where = await deps.whereIsMusic().catch(() => null);
   if (!recovering) return;
@@ -187,6 +190,7 @@ export function installPauseReferee(d) {
   installed = true;
   window.addEventListener('offline', () => noteNetwork('the browser went offline'));
   window.addEventListener('online', () => { if (recovering) tryRestart('the browser is online again'); });
+  onSignalBack(() => { if (recovering) tryRestart('the signal is back'); });
   navigator.connection?.addEventListener?.('change', () => noteNetwork('the connection changed'));
   navigator.mediaDevices?.addEventListener?.('devicechange', noteDevicesChanged);
 }

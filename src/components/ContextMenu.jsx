@@ -18,6 +18,7 @@ import { useIsMobile } from '../hooks/useMediaQuery';
 import ConfirmDialog from './ConfirmDialog';
 import { recentTargets, noteTarget } from '../utils/recentTargets';
 import { useSlice } from '../store/selectors';
+import { shortlistState, sevenName, toPool, toBatch } from '../room/shortlist';
 
 // One ordinary entry: a word on a hairline. The icon is kept for the phone's sheet, where a
 // glyph helps a thumb; on the language the row is the label alone.
@@ -116,7 +117,7 @@ export default function ContextMenu() {
     removeAlbumFromLibrary, addPlaylistToFolder, removePlaylistFromFolder, renameFolder, createFolder, moveFolder,
     pinnedItems, togglePin, navigateToArtist, navigateToAlbum, setNowPlayingOpen,
     setPlaylists, setAlbums, likedTracks, setLikedTracks, followedArtists, addFollowedArtist, removeFollowedArtist,
-    navigateToPlaylist, requestEditPlaylist
+    navigateToPlaylist, requestEditPlaylist, sevens
   } = useSlice(useUserStore, [
     'contextMenu', 'setContextMenu', 'token', 'triggerQueueRefresh',
     'playlists', 'albums', 'customFolders', 'profile', 'deletePlaylist', 'deleteFolder', 'setCurrentView', 'setActivePlaylistId',
@@ -124,7 +125,7 @@ export default function ContextMenu() {
     
     'pinnedItems', 'togglePin', 'navigateToArtist', 'navigateToAlbum', 'setNowPlayingOpen',
     'setPlaylists', 'setAlbums', 'likedTracks', 'setLikedTracks', 'followedArtists', 'addFollowedArtist', 'removeFollowedArtist',
-    'navigateToPlaylist', 'requestEditPlaylist'
+    'navigateToPlaylist', 'requestEditPlaylist', 'sevens'
   ]);
 
   const menuRef = useRef(null);
@@ -624,7 +625,27 @@ export default function ContextMenu() {
         </button>
       )}
 
-      {(contextMenu?.type === 'track' || contextMenu?.track || manyTracks) && (
+      {/* the Sevens control's menu: every Seven, with the pool and the batch for each */}
+      {contextMenu?.type === 'sevens' && contextMenu.track && (
+        <>
+          {!isMobile && <p className="px-5 pb-1 room-mono text-[var(--room-faint)] truncate">{contextMenu.track.name}</p>}
+          {(sevens || []).filter((x) => x.active !== false).map((x) => {
+            const at = shortlistState(x, contextMenu.track);
+            const go = (fn) => (e) => { e.stopPropagation(); const t = contextMenu.track; closeMenu(); fn(x, t); };
+            return (
+              <div key={x.playlistId} className="px-5 py-2">
+                <p className="truncate text-[13px] text-[var(--room-paper)]">{sevenName(x)}</p>
+                <span className="mt-1.5 flex items-center gap-5">
+                <button type="button" onClick={go(toPool)} disabled={!x.poolPlaylistId} aria-pressed={at.inPool} className={`ui-word shrink-0 ${at.inPool ? 'text-[var(--room-paper)]' : ''}`}>{at.inPool ? 'In the pool' : 'Pool'}</button>
+                <button type="button" onClick={go(toBatch)} aria-pressed={at.inBatch} className={`ui-word shrink-0 ${at.inBatch ? 'text-[var(--room-paper)]' : ''}`}>{at.inBatch ? 'In the batch' : 'Batch'}</button>
+                </span>
+              </div>
+            );
+          })}
+        </>
+      )}
+
+      {contextMenu?.type !== 'sevens' && (contextMenu?.type === 'track' || contextMenu?.track || manyTracks) && (
         <>
           {manyTracks && (
             <p className="px-5 pb-2 room-mono text-[var(--room-faint)]">{manyTracks.length} songs selected</p>

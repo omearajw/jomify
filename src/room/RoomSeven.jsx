@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Play, Shuffle, X } from 'lucide-react';
 import { useSevenView, formatBatchDate, LIKED_POOL } from '../views/Library/useSevenView';
 import { searchSpotify, checkTracksLiked, playUris } from '../services/spotify/api';
@@ -25,6 +25,7 @@ const Mono = ({ children, className = '' }) => <p className={`room-mono ${classN
 const Word = ({ onClick, children, lit, disabled, tip }) => <button type="button" data-tip={tip} onClick={onClick} disabled={disabled} aria-pressed={lit || undefined} className="ui-word">{children}</button>;
 const POOL_DRAG = 'application/x-jomify-pool';
 const BATCH_DRAG = 'application/x-jomify-batch';
+const SEVEN = 7;
 
 export default function RoomSeven() {
   const {
@@ -68,16 +69,20 @@ export default function RoomSeven() {
 
   // Seven slots, so a song can sit in slot five with four still to fill. The slots are this
   // surface's own (kept per Seven on this device); the store keeps the batch as the slots'
-  // order with the gaps closed, which is what gets sent.
+  // order with the gaps closed, which is what gets sent. Past seven (Jack, 27 Nov) the list grows
+  // a slot at a time, always one empty after the songs, and the ones past seven are marked.
   const [overSlot, setOverSlot] = useState(null);
   const staged = stagedSeven;
   const stagedUris = new Set(staged.map((t) => t.uri));
   const slotKey = `jomify_seven_slots_${activePlaylistId}`;
   const [slotMap, setSlotMap] = useState(() => { try { return JSON.parse(localStorage.getItem(`jomify_seven_slots_${activePlaylistId}`) || '{}'); } catch { return {}; } });
+  const size = Math.max(SEVEN, staged.length + 1);
+  const over = Math.max(0, staged.length - SEVEN);
+  const batchCount = over ? `${staged.length} · ${over} over seven` : `${staged.length} of ${SEVEN}`;
   const slots = (() => {
-    const out = new Array(7).fill(null);
+    const out = new Array(size).fill(null);
     const byUri = new Map(staged.map((t) => [t.uri, t]));
-    for (const [uri, k] of Object.entries(slotMap)) if (byUri.has(uri) && k >= 0 && k < 7 && !out[k]) { out[k] = byUri.get(uri); byUri.delete(uri); }
+    for (const [uri, k] of Object.entries(slotMap)) if (byUri.has(uri) && k >= 0 && k < size && !out[k]) { out[k] = byUri.get(uri); byUri.delete(uri); }
     for (const t of byUri.values()) { const k = out.indexOf(null); if (k !== -1) out[k] = t; }
     return out;
   })();
@@ -94,24 +99,26 @@ export default function RoomSeven() {
     if (group.length === 0) return;
     const rest = slots.filter((t) => !(t && uris.has(t.uri)));
     const at = Math.max(0, group.findIndex((t) => t.uri === grabbed));
-    const start = Math.max(0, Math.min(7 - group.length, k - at));
+    const start = Math.max(0, Math.min(size - group.length, k - at));
     rest.splice(start, 0, ...group);
-    commit(rest.slice(0, 7));
+    commit(rest.slice(0, size));
   };
   // Songs from the pool land on slot k and the ones after: each takes an empty slot to make room,
   // the first empty below k if there is one (the run below shifts down into it), else the last
-  // empty above (the run above shifts up). A full batch takes nothing.
+  // empty above (the run above shifts up). With no empty left the batch grows by one.
   const placeFrom = (tracks, k) => {
     let next = [...slots];
-    let at = Math.max(0, Math.min(6, k));
+    let at = Math.max(0, Math.min(next.length - 1, k));
     for (const track of tracks) {
       if (mainPlaylistUris.has(track.uri) || next.some((t) => t && t.uri === track.uri)) continue;
       let e = next.findIndex((t, i) => i >= at && !t);
       if (e === -1) { for (let i = at - 1; i >= 0; i--) if (!next[i]) { e = i; break; } }
-      if (e === -1) break;
-      if (e < at) at -= 1;
-      next.splice(e, 1); next.splice(at, 0, track);
-      at = Math.min(6, at + 1);
+      if (e === -1) next.splice(at, 0, track);
+      else {
+        if (e < at) at -= 1;
+        next.splice(e, 1); next.splice(at, 0, track);
+      }
+      at += 1;
     }
     commit(next);
   };
@@ -196,7 +203,7 @@ export default function RoomSeven() {
             to = landing + 1;
           }
         }}
-        onClick={(e) => { if (e.shiftKey || e.metaKey || e.ctrlKey) { pick('pool', candidates.map((t) => t.uri), track.uri, e); return; } if (sel.uris.length) letGo(); if (!taken && !stagedUris.has(track.uri) && staged.length < 7) placeAt(track, slots.indexOf(null)); }}
+        onClick={(e) => { if (e.shiftKey || e.metaKey || e.ctrlKey) { pick('pool', candidates.map((t) => t.uri), track.uri, e); return; } if (sel.uris.length) letGo(); if (!taken && !stagedUris.has(track.uri)) placeAt(track, slots.indexOf(null)); }}
         onContextMenu={(e) => openTrackMenu(e, track)}
         className={`group flex items-center gap-3 py-[8px] text-[13px] ${taken ? 'opacity-45' : 'cursor-pointer hover:bg-white/[0.03]'} ${isSel ? 'bg-white/[0.08]' : ''}`}
         style={{ borderTop: `1px solid ${overPool?.uri === track.uri && !overPool.after ? 'var(--room-paper)' : 'var(--room-hair)'}`, boxShadow: overPool?.uri === track.uri && overPool.after ? 'inset 0 -1px 0 var(--room-paper)' : undefined }}
@@ -234,7 +241,7 @@ export default function RoomSeven() {
   const lastFilled = slots.reduce((at, t, k) => (t ? k : at), -1);
   const slotRow = (track, k) => {
     const isSel = track && sel.zone === 'batch' && selected.has(track.uri);
-    return (
+    const row = (
     <div
       key={track ? track.uri : `slot-${k}`}
       draggable={Boolean(track)}
@@ -258,10 +265,12 @@ export default function RoomSeven() {
           <button type="button" onClick={(e) => { e.stopPropagation(); removeAt(track); }} aria-label={`Remove ${track.name} from the batch`} className="grid h-6 w-6 place-items-center text-[var(--room-faint)] opacity-0 hover:text-[var(--room-paper)] group-hover:opacity-100 pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:opacity-100"><X className="h-3.5 w-3.5" /></button>
         </>
       ) : (
-        <span className="room-mono text-[var(--room-faint)] opacity-60">{overSlot === k ? 'Drop here' : 'Empty'}</span>
+        <span className="room-mono text-[var(--room-faint)] opacity-60">{overSlot === k ? 'Drop here' : k >= SEVEN ? 'Empty · over seven' : 'Empty'}</span>
       )}
     </div>
     );
+    // past the seventh slot, a line says the rest are extra; they still send
+    return k === SEVEN ? <Fragment key={`over-${track ? track.uri : k}`}><p className="room-mono pb-1 pt-4 text-[var(--room-dim)]" role="note">Over seven{over ? ` · ${over} extra` : ''}</p>{row}</Fragment> : row;
   };
 
   const trackRow = (track, i, number) => {
@@ -298,7 +307,7 @@ export default function RoomSeven() {
             <button type="button" onClick={() => (isShuffled ? shufflePlay() : playFromTop())} aria-label={`Play ${view.name}`} className="grid h-[40px] w-[40px] place-items-center rounded-full bg-[var(--room-paper)] text-[#0a0810] transition-transform hover:scale-105 active:scale-95"><Play className="ml-0.5 h-4 w-4 fill-current" /></button>
             <button type="button" onClick={shufflePlay} aria-label="Shuffle play" className={`transition-colors ${isShuffled ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'}`}><Shuffle className="h-4 w-4" /></button>
             <span className="ml-1 flex flex-wrap items-center gap-x-4 gap-y-2 @max-md:ml-0 @max-md:basis-full">
-              <Word lit={building} tip="Choose your seven songs from the pool and send them" onClick={() => { setPlain(false); setIsWorkspaceOpen(true); }}>Build{staged.length ? ` · ${staged.length} of 7` : ''}</Word>
+              <Word lit={building} tip="Choose your seven songs from the pool and send them" onClick={() => { setPlain(false); setIsWorkspaceOpen(true); }}>Build{staged.length ? ` · ${batchCount}` : ''}</Word>
               <Word lit={!building && !plain} tip="Every batch sent so far, newest first, by who sent it" onClick={() => { setPlain(false); setIsWorkspaceOpen(false); }}>The Seven so far</Word>
               <Word lit={plain} tip="The whole playlist in order, newest song first" onClick={() => setPlain(true)}>The playlist</Word>
             </span>
@@ -313,15 +322,15 @@ export default function RoomSeven() {
             ref={batchRef}
             className="sticky top-0 self-start @max-md:static"
             onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes(POOL_DRAG)) { e.preventDefault(); } }}
-            onDrop={(e) => { if (e.defaultPrevented) return; const tracks = fromPool(e); if (tracks.length && staged.length < 7) { e.preventDefault(); placeFrom(tracks, slots.indexOf(null)); } }}
+            onDrop={(e) => { if (e.defaultPrevented) return; const tracks = fromPool(e); if (tracks.length) { e.preventDefault(); placeFrom(tracks, slots.indexOf(null)); } }}
           >
-            <div className="flex items-center justify-between border-b border-[var(--room-hair)] pb-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--room-hair)] pb-2">
               <span className="flex min-w-0 items-center gap-4">
-                <Mono className="text-[var(--room-faint)]">The batch · {staged.length} of 7</Mono>
+                <Mono className={`whitespace-nowrap ${over ? 'text-[var(--room-dim)]' : 'text-[var(--room-faint)]'}`}>The batch · {batchCount}</Mono>
                 {/* hear the batch as it stands, slot 1 to 7, before sending it */}
                 <button type="button" disabled={!staged.length} onClick={playBatch} data-tip="Play the songs in the batch, from slot 1 down, before you send it" className="ui-word shrink-0">Play the batch</button>
               </span>
-              <button type="button" onClick={handlePublishSeven} disabled={staged.length !== 7 || isPublishing} className="ui-pill">{isPublishing ? 'Sending…' : 'Send the batch'}</button>
+              <button type="button" onClick={handlePublishSeven} disabled={staged.length < SEVEN || isPublishing} data-tip={over ? `${over} more than seven: they all go in if you send it` : undefined} className="ui-pill shrink-0">{isPublishing ? 'Sending…' : over ? `Send ${staged.length}` : 'Send the batch'}</button>
             </div>
             {publishError && <p className="pt-3 text-[13px] text-[rgb(240,160,160)]">{publishError}</p>}
             {slots.map(slotRow)}
@@ -332,15 +341,15 @@ export default function RoomSeven() {
               pool, so its count, newest song and Send stay pinned over the pool; a tap goes back up */}
           <div
             className={`sticky top-0 z-10 -mb-4 hidden items-center gap-3 border-b bg-[var(--room-solid)] py-2.5 transition-colors @max-md:flex ${overBar ? 'border-[var(--room-paper)]' : 'border-[var(--room-hair)]'}`}
-            onDragOver={(e) => { if (staged.length < 7 && Array.from(e.dataTransfer.types).includes(POOL_DRAG)) { e.preventDefault(); if (!overBar) setOverBar(true); } }}
+            onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes(POOL_DRAG)) { e.preventDefault(); if (!overBar) setOverBar(true); } }}
             onDragLeave={() => setOverBar(false)}
-            onDrop={(e) => { setOverBar(false); const tracks = fromPool(e); if (tracks.length && staged.length < 7) { e.preventDefault(); placeFrom(tracks, slots.indexOf(null)); } }}
+            onDrop={(e) => { setOverBar(false); const tracks = fromPool(e); if (tracks.length) { e.preventDefault(); placeFrom(tracks, slots.indexOf(null)); } }}
           >
             <button type="button" onClick={() => batchRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="min-w-0 flex-1 text-left" aria-label="Back up to the batch">
-              <Mono className="block text-[var(--room-dim)]">{overBar ? 'Drop to add it to the batch' : `↑ The batch · ${staged.length} of 7`}</Mono>
+              <Mono className="block text-[var(--room-dim)]">{overBar ? 'Drop to add it to the batch' : `↑ The batch · ${batchCount}`}</Mono>
               {staged.length > 0 && <span className="block truncate text-[12px] text-[var(--room-faint)]">{slots.filter(Boolean).map((t) => t.name).join(' · ')}</span>}
             </button>
-            {staged.length === 7 && <button type="button" onClick={handlePublishSeven} disabled={isPublishing} className="ui-pill shrink-0">{isPublishing ? 'Sending…' : 'Send'}</button>}
+            {staged.length >= SEVEN && <button type="button" onClick={handlePublishSeven} disabled={isPublishing} className="ui-pill shrink-0">{isPublishing ? 'Sending…' : over ? `Send ${staged.length}` : 'Send'}</button>}
           </div>
 
           {/* the pool */}

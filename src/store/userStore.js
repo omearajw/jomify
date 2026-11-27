@@ -321,11 +321,9 @@ export const useUserStore = create(
       // of seven. One shared list, as this was, meant songs staged for one Seven showed up in,
       // and published from, whichever was open. The list itself stays one synced register; an
       // entry without a tag (staged before tagging existed) belongs to whichever Seven is open.
-      addStagedTrack: (track, forPlaylistId) => set((state) => {
-        const mine = state.stagedSeven.filter(t => (t.forPlaylistId ?? forPlaylistId) === forPlaylistId);
-        if (mine.length >= 7) return state;
-        return { stagedSeven: [...state.stagedSeven, { ...track, forPlaylistId }] };
-      }),
+      // A batch can run past seven (Jack, 27 Nov): songs being weighed up sit in it until one is
+      // chosen; the Seven warns about the extra ones but still lets them be sent
+      addStagedTrack: (track, forPlaylistId) => set((state) => ({ stagedSeven: [...state.stagedSeven, { ...track, forPlaylistId }] })),
 
       removeStagedTrack: (uri, forPlaylistId) => set((state) => ({
         stagedSeven: state.stagedSeven.filter(t => !(t.uri === uri && (t.forPlaylistId ?? forPlaylistId) === forPlaylistId))

@@ -14,6 +14,7 @@ import { canHearComputer } from '../views/ZenMode/zenPulse';
 import { isDemo } from '../demo/boot';
 import { newQueueOn, whenPlaylistEnds } from '../queue/settings';
 import { Keyboard } from 'lucide-react';
+import { CONTROLS } from '../room/controls';
 
 const ENDINGS = [
   { id: 'spotify', label: 'Let Spotify choose', hint: "Spotify's own autoplay carries on with songs it picks" },
@@ -106,6 +107,28 @@ function ModeSwitches({ off, onToggle }) {
         })}
       </div>
       <p className="mt-1.5 text-[12px] text-[var(--room-faint)]">Tap one to switch it off or on. Off, it leaves the rail and the launcher; nothing in it is lost.</p>
+    </div>
+  );
+}
+
+// Which playback controls show (Jack, 27 Nov), for the computer's room and the phone's
+// now-playing screen apart; struck through is off, as with the modes
+function ControlSwitches({ where, label, off, onToggle }) {
+  return (
+    <div className="border-t border-[var(--room-hair)] pt-3 pb-1" style={{ fontFamily: 'var(--font-room)' }}>
+      <p className="room-mono mb-2 text-[var(--room-faint)]">{label}</p>
+      <div className="flex flex-wrap gap-x-5 gap-y-2" role="group" aria-label={label}>
+        {CONTROLS[where].map((c) => {
+          const on = !off.includes(c.id);
+          return (
+            <button key={c.id} type="button" role="switch" aria-checked={on} onClick={() => onToggle(c.id)}
+              className={`text-[13px] transition-colors ${on ? 'font-semibold text-[var(--room-paper)]' : 'text-[var(--room-faint)] line-through decoration-[var(--room-faint)] hover:text-[var(--room-dim)]'}`}
+              style={{ transitionDuration: 'var(--room-mid)' }}>
+              {c.label}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -213,6 +236,11 @@ export default function AccountPanel({ variant = 'footer', tagline = '' }) {
   const sevensNotifications = useUserStore((s) => s.sevensNotifications);
   const playbackSettings = useUserStore((s) => s.playbackSettings);
   const setPlaybackSetting = useUserStore((s) => s.setPlaybackSetting);
+  const toggleControl = (where) => (id) => {
+    const all = playbackSettings?.controlsOff || {};
+    const off = all[where] || [];
+    setPlaybackSetting('controlsOff', { ...all, [where]: off.includes(id) ? off.filter((x) => x !== id) : [...off, id] });
+  };
   const libraryGridSize = useUserStore((s) => s.libraryGridSize);
   const setLibraryGridSize = useUserStore((s) => s.setLibraryGridSize);
   const librarySort = useUserStore((s) => s.librarySort);
@@ -309,6 +337,13 @@ export default function AccountPanel({ variant = 'footer', tagline = '' }) {
       <Choice label="Open on" value={playbackSettings?.startupPage || 'resume'} options={STARTS} onChange={(v) => setPlaybackSetting('startupPage', v)} />
       <Choice label="Layout" value={playbackSettings?.newLayout ?? 'on'} options={LAYOUTS} onChange={(v) => setPlaybackSetting('newLayout', v)} />
       {(playbackSettings?.newLayout ?? 'on') === 'on' && <ModeSwitches off={playbackSettings?.modesOff || []} onToggle={(id) => { const off = playbackSettings?.modesOff || []; setPlaybackSetting('modesOff', off.includes(id) ? off.filter((x) => x !== id) : [...off, id]); }} />}
+      {(playbackSettings?.newLayout ?? 'on') === 'on' && (
+        <>
+          <ControlSwitches where="desktop" label="Controls on the computer" off={playbackSettings?.controlsOff?.desktop || []} onToggle={toggleControl('desktop')} />
+          <ControlSwitches where="phone" label="Controls on the phone" off={playbackSettings?.controlsOff?.phone || []} onToggle={toggleControl('phone')} />
+          <p className="pb-1 text-[12px] text-[var(--room-faint)]">Tap one to hide it or bring it back. Play always stays.</p>
+        </>
+      )}
       {(playbackSettings?.newLayout ?? 'on') === 'on' && <Choice label="Hearts on song rows" value={playbackSettings?.rowHearts || 'always'} options={HEARTS} onChange={(v) => setPlaybackSetting('rowHearts', v)} />}
       <Choice label="Contrast" value={playbackSettings?.contrast || 'auto'} options={CONTRASTS} onChange={(v) => setPlaybackSetting('contrast', v)} />
       <Choice label="Zen mode effects" value={playbackSettings?.zenEffects || 'auto'} options={ZEN_EFFECTS} onChange={(v) => { setPlaybackSetting('zenEffects', v); if (v !== 'auto') { try { localStorage.removeItem('jomify_zen_lite'); } catch { /* fine */ } } }} />

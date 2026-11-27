@@ -83,14 +83,14 @@ function DevicePickerBody() {
         : 'ui-plane w-full max-w-md flex flex-col max-h-[80vh] p-8'}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="mb-4 flex items-start justify-between">
-        <div>
+      <div className="mb-4 flex items-start justify-between gap-4">
+        <div className="min-w-0">
           <h2 id="device-picker-title" className="room-mono text-[var(--room-dim)]">Play on</h2>
-          <p className="mt-2 text-[13px] text-[var(--room-dim)]">
+          <p className="mt-2 truncate text-[13px] text-[var(--room-dim)]">
             {hasPendingPlay() ? 'Choose where to play it' : activeDevice ? `Currently playing on ${activeDevice.name}` : 'Nothing is playing right now'}
           </p>
         </div>
-        <button type="button" onClick={close} className="ui-word">Close</button>
+        <button type="button" onClick={close} className="ui-word shrink-0">Close</button>
       </div>
 
       <div className="overflow-y-auto">
@@ -101,7 +101,7 @@ function DevicePickerBody() {
             <Globe className="h-4 w-4 shrink-0 opacity-50" />
             <span className="flex-1 min-w-0">
               <span className="block truncate text-[13px] font-medium text-[var(--room-dim)]">{LOCAL_LABEL}</span>
-              <span className="room-mono block text-[var(--room-faint)]">Spotify isn't accepting it right now</span>
+              <span className="room-mono block truncate text-[var(--room-faint)]">Spotify isn't accepting it right now</span>
             </span>
             <button type="button" onClick={() => window.location.reload()} className="ui-word shrink-0">Reload Jomify</button>
           </div>
@@ -120,7 +120,7 @@ function DevicePickerBody() {
               <Icon className="h-4 w-4 shrink-0" />
               <span className="flex-1 min-w-0">
                 <span className="block truncate text-[13px] font-medium">{device.name}</span>
-                <span className="room-mono block text-[var(--room-faint)]">{detail(device, active)}</span>
+                <span className="room-mono block truncate text-[var(--room-faint)]">{detail(device, active)}</span>
               </span>
               {active && <span className="room-mono shrink-0 text-[var(--room-paper)]">Playing</span>}
             </button>

@@ -1,4 +1,5 @@
 import { Play, Pause, SkipBack, SkipForward } from 'lucide-react';
+import { useSignal } from '../../services/signal';
 import { useProgress } from '../../hooks/useProgress';
 import { togglePlay, next, previous } from '../../services/spotify/playbackController';
 import { artUrl } from '../../utils/images';
@@ -13,6 +14,7 @@ export const BAR_PX = 64;
 
 export default function PhoneMiniPlayer({ lift = 0, dragging = false, onOpen }) {
   const { position, duration, paused, track } = useProgress();
+  const lost = useSignal((s) => s.lost);
   const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
   const art = track?.album?.images?.length ? artUrl(track.album.images, 80) : null;
   return (
@@ -43,7 +45,10 @@ export default function PhoneMiniPlayer({ lift = 0, dragging = false, onOpen }) 
         </span>
         <span className="min-w-0 flex-1">
           <b className="block truncate text-[14px] font-semibold">{track?.name || 'Nothing playing'}</b>
-          <span className="block truncate text-[11.5px] text-[var(--room-dim)]">{(track?.artists || []).map((a) => a.name).join(', ')}</span>
+          {/* with no signal the artist line says so, in the bar too (27 Nov) */}
+          {lost
+            ? <span className="block truncate text-[11.5px] text-[rgb(240,190,100)]">Signal lost · reconnecting</span>
+            : <span className="block truncate text-[11.5px] text-[var(--room-dim)]">{(track?.artists || []).map((a) => a.name).join(', ')}</span>}
         </span>
         <span className="flex shrink-0 items-center" data-control onClick={(e) => e.stopPropagation()}>
           <button type="button" onClick={previous} aria-label="Previous" className="room-press grid h-11 w-10 place-items-center text-[var(--room-dim)]"><SkipBack className="h-5 w-5" /></button>

@@ -10,6 +10,9 @@ import { getBlurredBackdrop } from '../../utils/blurBackdrop';
 import { formatTime } from '../../utils/formatTime';
 import LikeButton from '../../components/LikeButton';
 import QueueColumn from '../QueueColumn';
+import { useControlsOff } from '../controls';
+import SevensButton from '../SevensButton';
+import SignalNotice from '../SignalNotice';
 import { ZenFocusLyricsLite, ZenPlainLyrics } from '../../views/ZenMode/ZenLyricsDom';
 import { useNowLyrics } from './useNowLyrics';
 import JomifyMark from '../../components/JomifyMark';
@@ -78,6 +81,9 @@ export default function PhoneNowPlaying({ bottomInset }) {
   const showLyrics = useUserStore((s) => Boolean(s.playbackSettings?.phoneLyrics));
   const setPlaybackSetting = useUserStore((s) => s.setPlaybackSetting);
   const setDevicePickerOpen = useUserStore((s) => s.setDevicePickerOpen);
+  // the controls switched off in Settings (Play always stays)
+  const controlsOff = useControlsOff('phone');
+  const show = (id) => !controlsOff.includes(id);
   const from = usePlayingFrom();
   const track = playbackState?.track_window?.current_track || null;
   const paused = playbackState?.paused ?? true;
@@ -102,7 +108,8 @@ export default function PhoneNowPlaying({ bottomInset }) {
   const washUrl = wash.art === art ? wash.url : null;
 
   const device = isLocalActive ? 'This phone' : activeDevice?.name || 'Choose where it plays';
-  const lyricsOn = showLyrics;
+  // with the lyrics button switched off in Settings there would be no way to put them away
+  const lyricsOn = showLyrics && show('lyrics');
 
   return (
     <div className="absolute inset-0 overflow-hidden" style={{ background: 'var(--room-ink)', color: 'var(--room-paper)', fontFamily: 'var(--font-room)' }}>
@@ -113,9 +120,11 @@ export default function PhoneNowPlaying({ bottomInset }) {
         {/* where it comes from and where it plays; nothing to drag up here, the top edge is the system's */}
         <div className="flex items-center justify-between gap-4">
           <p className="room-mono flex min-w-0 items-center gap-2.5 text-[var(--room-faint)]"><JomifyMark size={20} className="-ml-1" /><span className="truncate">{from ? playingFromLabel(from).replace(/^Playing from /, 'From ') : ''}</span></p>
+          {show('devices') && (
           <button type="button" onClick={() => setDevicePickerOpen(true)} className="ui-word inline-flex min-h-[44px] max-w-[55%] items-center gap-1.5 truncate" aria-label={`Playing on ${device}; choose where it plays`}>
             <Speaker className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{device}</span>
           </button>
+          )}
         </div>
 
         {/* the cover and the song: stacked at rest, side by side when the lyrics are on */}
@@ -134,8 +143,9 @@ export default function PhoneNowPlaying({ bottomInset }) {
                 <h1 className={`m-0 truncate font-semibold leading-tight tracking-[-0.02em] ${lyricsOn ? 'text-[18px]' : 'text-[24px]'}`}>{track?.name || 'Nothing playing'}</h1>
                 <Artists artists={track?.artists} className="room-mono mt-1.5 block truncate text-[var(--room-dim)]" />
               </div>
-              {track?.uri && <button type="button" onClick={() => useUserStore.getState().setContextMenu({ type: 'track', track, picker: 'add', x: 0, y: 0 })} aria-label="Add to playlist" className="-mr-2 grid h-11 w-11 shrink-0 place-items-center text-[var(--room-dim)]"><ListPlus className="h-5 w-5" /></button>}
-              {track?.id && <span className="room-like -mr-2 flex h-11 w-11 shrink-0 items-center justify-center [&_svg]:h-5 [&_svg]:w-5"><LikeButton trackId={track.id} /></span>}
+              {show('sevens') && track?.uri && <SevensButton track={track} size={20} className="-mr-2 h-11 w-11 shrink-0" />}
+              {show('add') && track?.uri && <button type="button" onClick={() => useUserStore.getState().setContextMenu({ type: 'track', track, picker: 'add', x: 0, y: 0 })} aria-label="Add to playlist" className="-mr-2 grid h-11 w-11 shrink-0 place-items-center text-[var(--room-dim)]"><ListPlus className="h-5 w-5" /></button>}
+              {show('like') && track?.id && <span className="room-like -mr-2 flex h-11 w-11 shrink-0 items-center justify-center [&_svg]:h-5 [&_svg]:w-5"><LikeButton trackId={track.id} /></span>}
             </div>
           </motion.div>
         </div>
@@ -149,25 +159,26 @@ export default function PhoneNowPlaying({ bottomInset }) {
         )}
 
         <motion.div layout="position" transition={MOVE} className="mt-4">
+          <SignalNotice className="mb-2" />
           <Progress />
           <div className="mt-1 flex items-center justify-between" data-control>
             {/* the sides are the same width so Play stays in the middle */}
             <span className="flex w-[76px] items-center">
-              <button type="button" onClick={() => setPlaybackSetting('phoneLyrics', !lyricsOn)} aria-pressed={lyricsOn} aria-label={lyricsOn ? 'Hide lyrics' : 'Show lyrics'} className={`grid h-11 w-11 place-items-center ${lyricsOn ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)]'}`}><Mic2 className="h-5 w-5" /></button>
+              {show('lyrics') && <button type="button" onClick={() => setPlaybackSetting('phoneLyrics', !lyricsOn)} aria-pressed={lyricsOn} aria-label={lyricsOn ? 'Hide lyrics' : 'Show lyrics'} className={`grid h-11 w-11 place-items-center ${lyricsOn ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)]'}`}><Mic2 className="h-5 w-5" /></button>}
             </span>
             <div className="flex items-center gap-5">
-              <button type="button" onClick={previous} aria-label="Previous" className="room-press grid h-11 w-11 place-items-center text-[var(--room-dim)]"><SkipBack className="h-6 w-6" /></button>
+              {show('previous') ? <button type="button" onClick={previous} aria-label="Previous" className="room-press grid h-11 w-11 place-items-center text-[var(--room-dim)]"><SkipBack className="h-6 w-6" /></button> : <span aria-hidden="true" className="h-11 w-11" />}
               <button type="button" onClick={togglePlay} aria-label={paused ? 'Play' : 'Pause'} className="grid h-16 w-16 place-items-center rounded-full bg-[var(--room-paper)] text-[#0a0810] transition-transform active:scale-90">
                 {paused ? <Play key="play" className="room-turn ml-0.5 h-7 w-7 fill-current" /> : <Pause key="pause" className="room-turn h-7 w-7 fill-current" />}
               </button>
-              <button type="button" onClick={next} aria-label="Next" className="room-press grid h-11 w-11 place-items-center text-[var(--room-dim)]"><SkipForward className="h-6 w-6" /></button>
+              {show('next') ? <button type="button" onClick={next} aria-label="Next" className="room-press grid h-11 w-11 place-items-center text-[var(--room-dim)]"><SkipForward className="h-6 w-6" /></button> : <span aria-hidden="true" className="h-11 w-11" />}
             </div>
             <span className="flex w-[76px] items-center justify-end">
-              <ShuffleToggle size={18} className="h-11 w-9" />
-              <RepeatToggle size={18} className="h-11 w-9" />
+              {show('shuffle') && <ShuffleToggle size={18} className="h-11 w-9" />}
+              {show('repeat') && <RepeatToggle size={18} className="h-11 w-9" />}
             </span>
           </div>
-          <RemoteVolume />
+          {show('volume') && <RemoteVolume />}
         </motion.div>
 
         {/* up next: scrolls in place, never opens the sheet; steps aside while the lyrics are on */}

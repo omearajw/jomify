@@ -1,4 +1,5 @@
 import { useUserStore } from '../../store/userStore';
+import { noteSignalLost, noteSignalOk } from '../signal';
 import { ensureFreshToken, isTokenStale } from './session';
 import { timeoutSignal, REQUEST_TIMEOUT_MS } from './http';
 import { log } from '../debugLog';
@@ -78,11 +79,14 @@ export async function spotifyFetch(url, options) {
       });
     } catch (err) {
       log('api', err?.name === 'TimeoutError' ? 'timed out' : 'no response', `${describeRequest(url, options)} (${err?.name || err})`);
+      // no answer at all (not a request the app called off itself): the signal has gone
+      if (err?.name === 'TypeError' || err?.name === 'TimeoutError') noteSignalLost(`no answer from Spotify (${describeRequest(url, options)})`);
       throw err;
     }
   };
 
   let response = await send();
+  noteSignalOk('a Spotify request was answered');
 
   // 3. Spotify rejected the token even though the app believed it was good: a clock that drifted,
   // or a token revoked elsewhere. Renew once and try again rather than failing the call.

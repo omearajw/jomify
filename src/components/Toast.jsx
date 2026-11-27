@@ -22,7 +22,7 @@ export default function ToastHost() {
             className={`ui-plane pointer-events-auto flex items-center gap-5 px-5 py-2.5 text-[13px] ${t.tone === 'error' ? 'text-[rgb(240,160,160)]' : 'text-[var(--room-paper)]'}`}
           >
             <span className="max-w-[60vw] truncate">{t.message}</span>
-            {t.action && <button type="button" onClick={() => { t.action.onClick(); dismiss(t.id); }} className="ui-word shrink-0">{t.action.label}</button>}
+            {(t.actions || []).map((a) => <button key={a.label} type="button" onClick={() => { a.onClick(); dismiss(t.id); }} className="ui-word shrink-0">{a.label}</button>)}
             <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="text-[var(--room-faint)] hover:text-[var(--room-paper)]"><X className="h-3.5 w-3.5" /></button>
           </motion.div>
         ))}

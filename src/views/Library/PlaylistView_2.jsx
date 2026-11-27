@@ -81,7 +81,7 @@ export default function PlaylistView_2() {
 
         {/* Narrow screens: one pane at a time */}
         <div role="tablist" aria-label="Workspace panes" className="lg:hidden flex rounded-full bg-neutral-900 border border-neutral-800 p-1 mb-3 shrink-0">
-          {[['playlist', 'Playlist'], ['staging', `Staging ${stagedSeven.length}/7`], ['pool', 'Pool']].map(([id, label]) => (
+          {[['playlist', 'Playlist'], ['staging', `Staging ${stagedSeven.length}/7${stagedSeven.length > 7 ? '+' : ''}`], ['pool', 'Pool']].map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -156,19 +156,20 @@ export default function PlaylistView_2() {
                 {publishError ? (
                   <p className="text-xs text-red-400 font-medium leading-snug">{publishError}</p>
                 ) : (
-                  <p className="text-xs text-[var(--brand-light)]">{stagedSeven.length}/7 Selected</p>
+                  <p className="text-xs text-[var(--brand-light)]">{stagedSeven.length}/7 Selected{stagedSeven.length > 7 ? ` · ${stagedSeven.length - 7} over seven` : ''}</p>
                 )}
               </div>
               <button 
-                disabled={stagedSeven.length !== 7 || isPublishing}
+                disabled={stagedSeven.length < 7 || isPublishing}
                 onClick={handlePublishSeven}
                 className="bg-brand-gradient text-white px-4 py-1.5 rounded-full text-sm font-bold shadow-brand-glow disabled:opacity-30 disabled:grayscale transition-opacity flex items-center gap-2"
               >
                 {isPublishing ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Publish Seven'}
               </button>
             </div>
-            <div className="flex-1 flex flex-col gap-2 p-4 min-h-0 overflow-hidden">
-              {Array.from({ length: 7 }).map((_, idx) => {
+            {/* past seven the list scrolls; the batch can be longer, with a warning (27 Nov) */}
+            <div className={`flex-1 flex flex-col gap-2 p-4 min-h-0 ${stagedSeven.length >= 7 ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+              {Array.from({ length: Math.max(7, stagedSeven.length + 1) }).map((_, idx) => {
                 const track = stagedSeven[idx];
                 // Same splice the drop handler below performs, driven by a button instead
                 const moveStaged = (from, delta) => {
@@ -217,13 +218,13 @@ export default function PlaylistView_2() {
                       setStagedSeven(newStaged, activePlaylistId);
                       setDraggedIdx(null);
                     }}
-                    className={`${track ? 'h-14 lg:h-auto lg:flex-1 lg:max-h-[72px] animate-fade-in' : 'h-9 lg:h-auto lg:flex-1 lg:max-h-[72px]'} min-h-0 flex items-center gap-3 lg:gap-4 px-3 py-1 lg:py-1.5 rounded-2xl border transition-[colors,opacity,transform] duration-150 ${
+                    className={`${track ? 'h-14 lg:h-auto lg:flex-1 lg:max-h-[72px] animate-fade-in' : 'h-9 lg:h-auto lg:flex-1 lg:max-h-[72px]'} ${stagedSeven.length >= 7 ? 'shrink-0 lg:min-h-[52px]' : 'min-h-0'} flex items-center gap-3 lg:gap-4 px-3 py-1 lg:py-1.5 rounded-2xl border transition-[colors,opacity,transform] duration-150 ${
                       track
                         ? 'bg-white/10 border-white/20 hover:bg-white/20 cursor-grab active:cursor-grabbing'
                         : 'bg-black/20 border-dashed border-white/10'
                     } ${isDraggingThis ? 'opacity-40 scale-95' : 'opacity-100 scale-100'} ${isDragOver ? 'border-[var(--brand-mid)] bg-[var(--brand-mid)]/10' : ''}`}
                   >
-                    <span className={`text-lg font-bold w-4 text-center shrink-0 ${track ? 'text-white' : 'text-neutral-700'}`}>{idx + 1}</span>
+                    <span title={idx >= 7 ? 'Over seven: it still goes in if you publish' : undefined} className={`text-lg font-bold w-4 text-center shrink-0 ${idx >= 7 ? 'text-amber-300/80' : track ? 'text-white' : 'text-neutral-700'}`}>{idx + 1}</span>
                     {track ? (
                       <>
                         <img src={artUrl(track.album.images, 40)} width="40" height="40" decoding="async" className="w-10 h-10 rounded-md shadow-md shrink-0 pointer-events-none object-cover" alt="" />

@@ -25,6 +25,9 @@ import Artists from '../../room/Artists';
 import { flyIn, flightWaiting } from '../../room/flight';
 import { ShuffleToggle, RepeatToggle } from '../../room/ModeToggles';
 import { localDeviceLabel, describePlatform } from '../../services/spotify/playbackAdapter';
+import { useControlsOff } from '../../room/controls';
+import SevensButton from '../../room/SevensButton';
+import SignalNotice from '../../room/SignalNotice';
 
 // Zen mode: a calm, cinematic room for the song. A WebGL stage draws slow light in the cover's
 // colours and the lyrics as glass that bends it, one line at a time; this component is the
@@ -143,6 +146,8 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
   const fade = (ghost) => ({ position: 'absolute', inset: 0, pointerEvents: ghost ? 'none' : undefined, animation: `${ghost ? 'room-fade-out' : 'room-fade-in'} var(--room-mid) var(--room-ease) forwards` });
   const { isZenMode, toggleZenMode, savedVolume, setSavedVolume, playbackSettings, setPlaybackSetting } = useSlice(useUserStore, ['isZenMode', 'toggleZenMode', 'savedVolume', 'setSavedVolume', 'playbackSettings', 'setPlaybackSetting']);
   const { playbackState, activeDevice, isLocalActive, remoteVolume } = useSlice(usePlayerStore, ['playbackState', 'activeDevice', 'isLocalActive', 'remoteVolume']);
+  // the controls switched off in Settings (Play always stays)
+  const controlsOff = useControlsOff('desktop');
   const deviceName = isLocalActive ? localDeviceLabel(describePlatform()) : activeDevice?.name || 'Choose where it plays';
 
   const [prevVolume, setPrevVolume] = useState(50);
@@ -488,29 +493,60 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
               </div>
             </motion.div>
             {lyricsLine && <p className="room-mono mt-4 text-[var(--room-faint)]">{lyricsLine}</p>}
-            <div className={`flex flex-wrap items-center ${roomLayout === 'full' ? 'mt-4 gap-3' : 'mt-7 gap-6'}`} data-control>
-              <motion.div layout="position" transition={ROOM_LAYOUT} className={`flex items-center ${roomLayout === 'full' ? 'gap-3' : 'gap-6'}`}>
-              <ShuffleToggle size={17} />
-              <button onClick={previousTrack} aria-label="Previous" className="room-press text-[var(--room-dim)] transition-colors hover:text-[var(--room-paper)]"><SkipBack className="h-5 w-5" /></button>
-              <button onClick={togglePlay} aria-label={isPaused ? 'Play' : 'Pause'} className="grid h-[46px] w-[46px] place-items-center rounded-full bg-[var(--room-paper)] text-[#0a0810] transition-transform hover:scale-105 active:scale-90">
-                {isPaused ? <Play key="play" className="room-turn ml-0.5 h-[18px] w-[18px] fill-current" /> : <Pause key="pause" className="room-turn h-[18px] w-[18px] fill-current" />}
-              </button>
-              <button onClick={nextTrack} aria-label="Next" className="room-press text-[var(--room-dim)] transition-colors hover:text-[var(--room-paper)]"><SkipForward className="h-5 w-5" /></button>
-              <RepeatToggle size={17} />
-              </motion.div>
-              <motion.span layout="position" transition={ROOM_LAYOUT} className={`flex items-center ${roomLayout === 'full' ? 'gap-3' : 'gap-6'}`} style={quiet}>
-              {currentTrack?.id && <span className="room-like flex items-center [&_button]:p-0 [&_svg]:h-[17px] [&_svg]:w-[17px]"><LikeButton trackId={currentTrack.id} /></span>}
-              {currentTrack?.uri && <button type="button" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); useUserStore.getState().setContextMenu({ type: 'track', track: currentTrack, picker: 'add', x: r.left, y: r.bottom + 8 }); }} aria-label="Add to playlist" title="Add to playlist" className="text-[var(--room-faint)] transition-colors hover:text-[var(--room-dim)]"><ListPlus className="h-[17px] w-[17px]" /></button>}
-              <button onClick={() => setShowLyrics(!showLyrics)} aria-label={showLyrics ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={showLyrics} className={`transition-colors ${roomLayout === 'full' ? '' : 'ml-2'} ${showLyrics ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'}`}><Mic2 className="h-[17px] w-[17px]" /></button>
-              <button onClick={toggleMute} disabled={!volumeSupported} aria-label={volumeValue === 0 ? 'Unmute' : 'Mute'} className="text-[var(--room-faint)] transition-colors hover:text-[var(--room-dim)] disabled:opacity-40">{volumeValue === 0 ? <VolumeX className="h-[17px] w-[17px]" /> : <Volume2 className="h-[17px] w-[17px]" />}</button>
-              <input type="range" min="0" max="100" value={volumeValue} onChange={(e) => applyVolume(parseInt(e.target.value, 10))} disabled={!volumeSupported} aria-label="Volume" className="zen-range w-20" style={{ '--v': `${volumeValue}%` }} />
-              {/* where it plays, as on the phone; the old player bar had this and the room lost it (Jack, 7 Nov) */}
-              <button type="button" onClick={() => useUserStore.getState().setDevicePickerOpen(true)} aria-label={`Playing on ${deviceName}; choose where it plays`} title={deviceName} className="room-mono inline-flex min-w-0 max-w-[14rem] items-center gap-1.5 text-[var(--room-faint)] transition-colors hover:text-[var(--room-dim)]">
-                <Speaker className="h-[17px] w-[17px] shrink-0" />{roomLayout !== 'full' && <span className="truncate">{deviceName}</span>}
-              </button>
-              </motion.span>
-            </div>
-            <motion.div layout="position" transition={ROOM_LAYOUT} className={roomLayout === 'full' ? 'mt-4' : 'mt-7'} style={quiet} data-control><ZenProgress /></motion.div>
+            {(() => {
+              // The room's controls (Jack, 27 Nov: look C): the play controls centred over the
+              // progress bar, the song's and the sound's tools under its two ends, so nothing
+              // floats on a row of its own. At full (the side column) the volume is the icon,
+              // with its slider rising over it.
+              const narrow = roomLayout === 'full';
+              const tool = 'text-[var(--room-faint)] transition-colors hover:text-[var(--room-dim)]';
+              const c = {
+                like: currentTrack?.id && <span key="like" className="room-like flex items-center [&_button]:p-0 [&_svg]:h-[17px] [&_svg]:w-[17px]"><LikeButton trackId={currentTrack.id} /></span>,
+                add: currentTrack?.uri && <button key="add" type="button" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); useUserStore.getState().setContextMenu({ type: 'track', track: currentTrack, picker: 'add', x: r.left, y: r.bottom + 8 }); }} aria-label="Add to playlist" title="Add to playlist" className={tool}><ListPlus className="h-[17px] w-[17px]" /></button>,
+                sevens: currentTrack?.uri && <SevensButton key="sevens" track={currentTrack} />,
+                shuffle: <ShuffleToggle key="shuffle" size={17} />,
+                previous: <button key="previous" onClick={previousTrack} aria-label="Previous" className="room-press text-[var(--room-dim)] transition-colors hover:text-[var(--room-paper)]"><SkipBack className="h-5 w-5" /></button>,
+                play: (
+                  <button key="play" onClick={togglePlay} aria-label={isPaused ? 'Play' : 'Pause'} className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-full bg-[var(--room-paper)] text-[#0a0810] transition-transform hover:scale-105 active:scale-90">
+                    {isPaused ? <Play key="play" className="room-turn ml-0.5 h-[18px] w-[18px] fill-current" /> : <Pause key="pause" className="room-turn h-[18px] w-[18px] fill-current" />}
+                  </button>
+                ),
+                next: <button key="next" onClick={nextTrack} aria-label="Next" className="room-press text-[var(--room-dim)] transition-colors hover:text-[var(--room-paper)]"><SkipForward className="h-5 w-5" /></button>,
+                repeat: <RepeatToggle key="repeat" size={17} />,
+                lyrics: <button key="lyrics" onClick={() => setShowLyrics(!showLyrics)} aria-label={showLyrics ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={showLyrics} className={`transition-colors ${showLyrics ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'}`}><Mic2 className="h-[17px] w-[17px]" /></button>,
+                volume: (() => {
+                  const mute = <button onClick={toggleMute} disabled={!volumeSupported} aria-label={volumeValue === 0 ? 'Unmute' : 'Mute'} className={`${tool} disabled:opacity-40`}>{volumeValue === 0 ? <VolumeX className="h-[17px] w-[17px]" /> : <Volume2 className="h-[17px] w-[17px]" />}</button>;
+                  const range = (cls) => <input type="range" min="0" max="100" value={volumeValue} onChange={(e) => applyVolume(parseInt(e.target.value, 10))} disabled={!volumeSupported} aria-label="Volume" className={`zen-range ${cls}`} style={{ '--v': `${volumeValue}%` }} />;
+                  if (!narrow) return <span key="volume" className="flex items-center gap-2">{mute}{range('w-16')}</span>;
+                  // the slider over the icon while the pointer or the keyboard is on it, so the row
+                  // keeps to its width; the padding is the bridge the pointer crosses to reach it
+                  return (
+                    <span key="volume" data-no-tip className="group/vol relative flex items-center">
+                      {mute}
+                      <span className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 pb-3 opacity-0 transition-opacity duration-200 group-hover/vol:pointer-events-auto group-hover/vol:opacity-100 group-focus-within/vol:pointer-events-auto group-focus-within/vol:opacity-100">
+                        <span className="ui-plane flex px-3 py-2.5">{range('w-24')}</span>
+                      </span>
+                    </span>
+                  );
+                })(),
+                // where it plays, as on the phone; the icon alone (Jack, 27 Nov): the name wrapped
+                devices: <button key="devices" type="button" onClick={() => useUserStore.getState().setDevicePickerOpen(true)} aria-label={`Playing on ${deviceName}; choose where it plays`} title={deviceName} className={tool}><Speaker className="h-[17px] w-[17px]" /></button>
+              };
+              const group = (keys, cls = '') => <span className={`flex items-center ${narrow ? 'gap-2.5' : 'gap-4'} ${cls}`}>{keys.filter((k) => !controlsOff.includes(k)).map((k) => c[k]).filter(Boolean)}</span>;
+              const song = group(['like', 'add', 'sevens']);
+              // a play control switched off keeps its place, unseen, so Play stays in the middle
+              const transport = <span className={`flex items-center ${narrow ? 'gap-2.5' : 'gap-5'}`}>{['shuffle', 'previous', 'play', 'next', 'repeat'].map((k) => (controlsOff.includes(k) ? <span key={k} aria-hidden="true" className="invisible">{c[k]}</span> : c[k]))}</span>;
+              const sound = group(['lyrics', 'volume', 'devices']);
+              const progress = <motion.div layout="position" transition={ROOM_LAYOUT} style={quiet} data-control><ZenProgress /></motion.div>;
+              return (
+                <>
+                  <motion.div layout="position" transition={ROOM_LAYOUT} className={`flex justify-center ${narrow ? 'mt-4' : 'mt-7'}`} data-control>{transport}</motion.div>
+                  <SignalNotice compact={narrow} className={narrow ? 'mt-3' : 'mt-4'} />
+                  <div className={narrow ? 'mt-3' : 'mt-4'}>{progress}</div>
+                  <motion.div layout="position" transition={ROOM_LAYOUT} className="mt-2 flex items-center justify-between" style={quiet} data-control>{song}{sound}</motion.div>
+                </>
+              );
+            })()}
           </section>
           <motion.aside ref={roomGhost ? undefined : asideRef} layout="position" transition={ROOM_LAYOUT} className={roomLayout === 'full' ? 'mt-6 min-h-0 w-full flex-1 overflow-hidden [mask-image:linear-gradient(to_bottom,black_85%,transparent)]' : 'shrink-0 self-center'} style={roomLayout === 'full' ? quiet : { ...quiet, width: roomLayout === 'half' ? '30%' : '23%' }}>
             {roomLayout === 'full' && aside ? cloneElement(aside, { maxRows: asideRows }) : aside}
