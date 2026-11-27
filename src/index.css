@@ -398,7 +398,7 @@ input, textarea, [contenteditable="true"], [contenteditable=""] { -webkit-user-s
 :root[data-contrast="high"] { --room-solid: rgb(8, 8, 10); }
 /* The room's words and controls over the cover's light: a soft shadow under each, so a pale
    patch never takes them away. Not under Play, whose dark glyph sits on its own white disc. */
-.room-ink { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45); }
+.room-ink { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
 .room-ink [data-control] svg:not(.room-turn) { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55)); }
 .room-ink .room-like button:not([aria-pressed="true"]) svg { color: var(--room-tool); }
 :root[data-contrast="high"] .room-mono { font-size: 12px; letter-spacing: 0.05em; }
