@@ -15,12 +15,12 @@ const approach = (v, to, dt, tau) => (tau <= 0 ? to : v + (to - v) * (1 - Math.e
 
 // A song's own scene (scenes/): the stage fades it up over the light and tells Zen when it is
 // there ('scene'), when it is going ('leaving') and when the usual layout is wanted again ('off')
-export default function ZenStage({ lines, linesKey, showLyrics, palette, paused, pulse, character, boxRef, dotsRef, onLine, onFailed, reducedMotion, track, durationMs, onScene, lyricAlign }) {
+export default function ZenStage({ lines, linesKey, showLyrics, palette, paused, pulse, character, boxRef, dotsRef, onLine, onFailed, reducedMotion, track, durationMs, onScene, lyricAlign, paleDim = 0 }) {
   const canvasRef = useRef(null);
   const live = useRef({});
   // Read by the frame loop, which outlives any one render
   useEffect(() => {
-    live.current = { lines, linesKey, showLyrics, palette: palette || FALLBACK_PALETTE, paused, pulse, character, onLine, reducedMotion, track, durationMs, onScene, lyricAlign };
+    live.current = { lines, linesKey, showLyrics, palette: palette || FALLBACK_PALETTE, paused, pulse, character, onLine, reducedMotion, track, durationMs, onScene, lyricAlign, paleDim };
   });
 
   useEffect(() => {
@@ -110,7 +110,7 @@ export default function ZenStage({ lines, linesKey, showLyrics, palette, paused,
         else {
           if (sc.schedule === null || sc.linesKey !== L.linesKey) { sc.schedule = sc.def.schedule({ lines: L.lines, durationMs: L.durationMs, trackId }); sc.linesKey = L.linesKey; }
           const state = sc.def.stateAt(sc.schedule, pos);
-          const fade = sc.fade, roomDim = dim * (1 - 0.75 * sc.dark);
+          const fade = sc.fade, roomDim = dim * (1 - 0.75 * sc.dark) * (1 - (live.current.paleDim || 0));
           sceneFade = fade * (1 - sc.dark);
           drawScene = () => sc.room.draw({ state, t: now / 1000, fade, dim: roomDim });
         }
@@ -246,7 +246,8 @@ export default function ZenStage({ lines, linesKey, showLyrics, palette, paused,
         disperse = 1 - 0.85 * sceneFade;
         strength = 280 * (1 - 0.5 * sceneFade);
       }
-      r.render({ t: t + 40, beat, intro, dim, palette: colours, items: drawn, grain: now / 1000, mood, drawScene, stage, tint, glowGain, disperse, strength });
+      // dim only lights the background pass, so a pale cover's light dims and the lyrics don't
+      r.render({ t: t + 40, beat, intro, dim: dim * (1 - (L.paleDim || 0)), palette: colours, items: drawn, grain: now / 1000, mood, drawScene, stage, tint, glowGain, disperse, strength });
     };
     raf = requestAnimationFrame(frame);
 

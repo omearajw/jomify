@@ -219,6 +219,8 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
     return () => { cancelled = true; };
   }, [albumArtUrl, useGl]);
   const backdropUrl = backdrop?.art === albumArtUrl ? backdrop.url : null;
+  // Dim a pale cover's light under the room's light words, not the lyrics the stage draws (Jack's dad, 27 Nov)
+  const paleDim = coverLight.art === albumArtUrl ? Math.max(0, Math.min(0.6, (coverLight.value - 0.22) * 1.05)) : 0;
 
   // What the light breathes to: the song's tempo, or this computer's sound when chosen in Settings
   const soundSetting = playbackSettings?.zenSound === 'sound' && canHearComputer() ? 'sound' : 'tempo';
@@ -413,19 +415,17 @@ export default function ZenMode({ mode = 'zen', roomLayout = 'rest', aside = nul
           durationMs={playbackState?.duration || null}
           onScene={onScene}
           lyricAlign={inScene ? 'right' : 'left'}
+          paleDim={room || roomGhost ? paleDim : 0}
         />
       ) : (
         <div className="absolute inset-0 pointer-events-none">
           {/* In the room the light has to reach every edge, under the layer and the strip; a
               contained square left black bands either side of a wide window and read as a box */}
           {backdropUrl && <div className={`zen-lite-drift absolute -inset-[30%] bg-center bg-no-repeat transition-opacity duration-1000 ${room ? 'bg-cover opacity-55' : 'bg-contain opacity-80'}`} style={{ backgroundImage: `url(${backdropUrl})` }} />}
+          {room && <div aria-hidden="true" className="absolute inset-0 bg-black transition-opacity duration-1000" style={{ opacity: paleDim }} />}
           <div className={`absolute inset-0 ${room ? 'bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(0,0,0,0.6)_100%)]' : 'bg-[radial-gradient(ellipse_at_center,transparent_30%,rgba(0,0,0,0.75)_100%)]'}`} />
         </div>
       )}
-
-      {/* A pale cover's light is dimmed under the room's light words and controls (Jack's dad, 27
-          Nov: a white-and-grey cover left them unreadable); a dark or colourful one is untouched */}
-      {(room || roomGhost) && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[4] bg-black transition-opacity duration-1000" style={{ opacity: coverLight.art === albumArtUrl ? Math.max(0, Math.min(0.6, (coverLight.value - 0.22) * 1.05)) : 0 }} />}
 
       {/* Up from black */}
       <motion.div aria-hidden="true" className="absolute inset-0 z-[5] bg-black pointer-events-none" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: reducedMotion ? 0.3 : 1.6, ease: 'easeOut' }} />
