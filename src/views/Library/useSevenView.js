@@ -6,7 +6,8 @@ import { startPlaying } from '../../queue/play';
 import { usePlayerStore } from '../../store/playerStore';
 import { useUserProfilesStore, ensureUserProfiles } from '../../store/userProfilesStore';
 import { useIsMobile } from '../../hooks/useMediaQuery';
-import { fetchPlaylistDetails, fetchMoreTracks, addTracksToPlaylist, playPlaylistTrack, playUris, reorderPlaylistTracks, fetchSevenTrackMeta, fetchInitialLikedSongs, playLikedSongsQueue } from '../../services/spotify/api';
+import { fetchPlaylistDetails, fetchMoreTracks, addTracksToPlaylist, playPlaylistTrack, playUris, reorderPlaylistTracks, fetchSevenTrackMeta, fetchInitialLikedSongs, playLikedSongsQueue, toggleTrackLike, removeTrackFromPlaylist } from '../../services/spotify/api';
+import { forgetFromPool } from '../../room/shortlist';
 import { toast } from '../../store/toastStore';
 import { playlistItemsUrl } from '../../services/spotify/compat';
 
@@ -114,9 +115,20 @@ export function useSevenView() {
     uri: `spotify:playlist:${activePlaylistId}`, kind: 'playlist', name: view?.name || '',
     ...(playlist && !playlist.tracks?.next ? { tracks: playlist.tracks.items.map((i) => i.track) } : {}), ...extra
   });
+  // A Seven plays newest first, as the Spotify app's date-added sort did when Sevens were kept by
+  // hand (Jack, 4 Dec): the first song played is the last one added. Spotify keeps them oldest
+  // first and is left that way, so once every page is in, the Seven plays as a list, reversed.
+  // (a function: `playlist` is declared further down, and is read when a play is pressed)
+  const newestFirst = () => (playlist && !playlist.tracks?.loadedFrom ? playlist.tracks.items.map((i) => i.track).filter(Boolean).reverse() : null);
+  const playNewestFrom = (newest, index) => {
+    const tracks = newest.slice(index);
+    startPlaying({ kind: 'list', name: view?.name || 'Seven', tracks: newest, start: index, track: newest[index] }, (deviceId) => playUris(token, deviceId, tracks.map((t) => t.uri), 0));
+  };
 
   const playFromTop = () => {
     if (!token || !activePlaylistId) return;
+    const newest = newestFirst();
+    if (newest?.length) { playNewestFrom(newest, 0); return; }
     startPlaying(sevenSource({ start: 0 }), (deviceId) => playPlaylistTrack(token, deviceId, activePlaylistId, 0));
   };
 
@@ -376,14 +388,39 @@ const turnIndicator = useMemo(() => {
     });
   };
 
+  // Out of the pool, from its row (× or the menu). Liked Songs as the pool is an unlike.
+  const removeFromPool = async (track) => {
+    if (!token || !poolPlaylistId || !track?.uri) return;
+    const items = poolPlaylist?.tracks?.items || [];
+    const at = items.findIndex((it) => it.track?.uri === track.uri);
+    setPoolPlaylist((prev) => (prev ? { ...prev, tracks: { ...prev.tracks, items: prev.tracks.items.filter((it) => it.track?.uri !== track.uri) } } : prev));
+    forgetFromPool(poolPlaylistId, track.uri);
+    try {
+      if (poolPlaylistId === LIKED_POOL) {
+        await toggleTrackLike(token, track.id, true);
+        useUserStore.getState().setLikedTracks({ [track.id]: false });
+      } else await removeTrackFromPlaylist(token, poolPlaylistId, track.uri);
+      toast(`Took "${track.name}" out of the pool`, { tone: 'info' });
+    } catch (err) {
+      console.error(err);
+      toast("Couldn't take it out of the pool", { tone: 'error' });
+      if (at !== -1) setPoolPlaylist((prev) => (prev ? { ...prev, tracks: { ...prev.tracks, items: [...prev.tracks.items.slice(0, at), items[at], ...prev.tracks.items.slice(at)] } } : prev));
+    }
+  };
+
   // --- PUBLISH HANDLER ---
-  const handlePublishSeven = async () => {
+  // `count`: every song in the batch, or only the first seven, the rest moving up into the next
+  // batch (Jack, 4 Dec)
+  const handlePublishSeven = async (count = stagedSeven.length) => {
     // seven or more: past seven is warned about where it is sent from, not refused
     if (stagedSeven.length < 7 || !token || !activePlaylistId) return;
+    // (the old layout's button hands over its click event, which means "all")
+    const sending = stagedSeven.slice(0, typeof count === 'number' ? Math.max(7, count) : stagedSeven.length);
+    const left = stagedSeven.slice(sending.length);
     setPublishError('');
     setIsPublishing(true);
     try {
-      const uris = [...stagedSeven].reverse().map(t => t.uri);
+      const uris = [...sending].reverse().map(t => t.uri);
 
       // addTracksToPlaylist throws on a non-2xx response. The draft is only cleared once
       // Spotify has confirmed the tracks landed -- it's persisted state, and losing seven
@@ -393,8 +430,8 @@ const turnIndicator = useMemo(() => {
       // Reload every page, not just the first 100, so the view doesn't lose older batches
       loadedSevenId.current = activePlaylistId;
       await loadSeven(token, activePlaylistId, setPlaylist);
-      clearStagedTracks(activePlaylistId);
-      setIsWorkspaceOpen(false);
+      if (left.length) setStagedSeven(left, activePlaylistId);
+      else { clearStagedTracks(activePlaylistId); setIsWorkspaceOpen(false); }
       // Home's "your turn" banner rechecks instead of waiting for the next launch
       useUserStore.getState().bumpSevensCheck();
     } catch (err) {
@@ -407,12 +444,15 @@ const turnIndicator = useMemo(() => {
 
   const handleTrackSelect = (trackUri) => {
     if (!token || !playlist) return;
+    const newest = newestFirst();
+    const at = newest ? newest.findIndex((t) => t.uri === trackUri) : -1;
+    if (at !== -1) { playNewestFrom(newest, at); return; }
     const realIndex = playlist.tracks.items.findIndex(item => item.track?.uri === trackUri);
     if (realIndex === -1) return;
     startPlaying(sevenSource({ start: realIndex, track: playlist.tracks.items[realIndex].track }), (deviceId) => playPlaylistTrack(token, deviceId, activePlaylistId, realIndex));
   };
 
   return {
-    playPoolTrack, reorderPool, token, activePlaylistId, playlists, profile, allStaged, addStagedTrack, removeStagedTrack, clearStagedTracks, setStagedSeven, navigateToArtist, navigateToAlbum, sevens, updateSeven, setContextMenu, openTrackMenu, stagedSeven, currentPlayingTrack, isCurrentTrackPaused, isShuffled, isMobile, playFromTop, shufflePlay, playlist, setPlaylist, summary, view, stillLoading, isWorkspaceOpen, setIsWorkspaceOpen, workspacePane, setWorkspacePane, poolPlaylist, setPoolPlaylist, poolError, setPoolError, poolAttempt, setPoolAttempt, poolQuery, setPoolQuery, poolNeedle, poolMatches, isPublishing, setIsPublishing, publishError, setPublishError, thisSeven, poolPlaylistId, setPoolPlaylistId, crossSevenHistory, setCrossSevenHistory, draggedIdx, setDraggedIdx, dragOverIdx, setDragOverIdx, collaborators, loadError, setLoadError, loadedSevenId, partnerSevens, isCheckingHistory, crossSevenMatches, partnerDisplayName, chunks, mainPlaylistUris, handlePublishSeven, handleTrackSelect, turnIndicator
+    playPoolTrack, reorderPool, removeFromPool, token, activePlaylistId, playlists, profile, allStaged, addStagedTrack, removeStagedTrack, clearStagedTracks, setStagedSeven, navigateToArtist, navigateToAlbum, sevens, updateSeven, setContextMenu, openTrackMenu, stagedSeven, currentPlayingTrack, isCurrentTrackPaused, isShuffled, isMobile, playFromTop, shufflePlay, playlist, setPlaylist, summary, view, stillLoading, isWorkspaceOpen, setIsWorkspaceOpen, workspacePane, setWorkspacePane, poolPlaylist, setPoolPlaylist, poolError, setPoolError, poolAttempt, setPoolAttempt, poolQuery, setPoolQuery, poolNeedle, poolMatches, isPublishing, setIsPublishing, publishError, setPublishError, thisSeven, poolPlaylistId, setPoolPlaylistId, crossSevenHistory, setCrossSevenHistory, draggedIdx, setDraggedIdx, dragOverIdx, setDragOverIdx, collaborators, loadError, setLoadError, loadedSevenId, partnerSevens, isCheckingHistory, crossSevenMatches, partnerDisplayName, chunks, mainPlaylistUris, handlePublishSeven, handleTrackSelect, turnIndicator
   };
 }

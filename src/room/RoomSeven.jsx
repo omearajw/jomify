@@ -30,7 +30,7 @@ const SEVEN = 7;
 export default function RoomSeven() {
   const {
     token, activePlaylistId, playlists, profile, view, playlist, stillLoading, loadError, chunks, turnIndicator, collaborators,
-    stagedSeven, removeStagedTrack, setStagedSeven, handlePublishSeven, isPublishing, publishError, playPoolTrack, reorderPool,
+    stagedSeven, removeStagedTrack, setStagedSeven, handlePublishSeven, isPublishing, publishError, playPoolTrack, reorderPool, removeFromPool, setPoolPlaylist, setContextMenu,
     poolPlaylist, poolError, setPoolError, setPoolAttempt, poolQuery, setPoolQuery, poolMatches, poolPlaylistId, setPoolPlaylistId,
     thisSeven, partnerDisplayName, partnerSevens, isCheckingHistory, crossSevenMatches, mainPlaylistUris,
     isWorkspaceOpen, setIsWorkspaceOpen, handleTrackSelect, playFromTop, shufflePlay, isShuffled, openTrackMenu,
@@ -204,7 +204,12 @@ export default function RoomSeven() {
           }
         }}
         onClick={(e) => { if (e.shiftKey || e.metaKey || e.ctrlKey) { pick('pool', candidates.map((t) => t.uri), track.uri, e); return; } if (sel.uris.length) letGo(); if (!taken && !stagedUris.has(track.uri)) placeAt(track, slots.indexOf(null)); }}
-        onContextMenu={(e) => openTrackMenu(e, track)}
+        // a pool row's menu can also take the song out of the pool (Jack, 4 Dec)
+        onContextMenu={(e) => {
+          if (onSpotify || poolPlaylistId === LIKED_POOL) { openTrackMenu(e, track); return; }
+          e.preventDefault();
+          setContextMenu({ type: 'track', x: e.pageX, y: e.pageY, track, sourcePlaylistId: poolPlaylistId, onRemoved: (t) => setPoolPlaylist((prev) => (prev ? { ...prev, tracks: { ...prev.tracks, items: prev.tracks.items.filter((it) => it.track?.uri !== t.uri) } } : prev)) });
+        }}
         className={`group flex items-center gap-3 py-[8px] text-[13px] ${taken ? 'opacity-45' : 'cursor-pointer hover:bg-white/[0.03]'} ${isSel ? 'bg-white/[0.08]' : ''}`}
         style={{ borderTop: `1px solid ${overPool?.uri === track.uri && !overPool.after ? 'var(--room-paper)' : 'var(--room-hair)'}`, boxShadow: overPool?.uri === track.uri && overPool.after ? 'inset 0 -1px 0 var(--room-paper)' : undefined }}
       >
@@ -217,6 +222,7 @@ export default function RoomSeven() {
           <Artists artists={track.artists} inRow className="block truncate text-[11.5px] text-[var(--room-dim)]" />
         </span>
         {mark ? <Mono className="shrink-0 text-[var(--room-faint)]">{mark}</Mono> : <Mono className="shrink-0 text-[var(--room-faint)] opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">Add</Mono>}
+        {!onSpotify && <button type="button" onClick={(e) => { e.stopPropagation(); removeFromPool(track); }} aria-label={`Take ${track.name} out of the pool`} className="grid h-6 w-6 shrink-0 place-items-center text-[var(--room-faint)] opacity-0 hover:text-[var(--room-paper)] group-hover:opacity-100 pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:opacity-100"><X className="h-3.5 w-3.5" /></button>}
       </div>
     );
   };
@@ -330,7 +336,14 @@ export default function RoomSeven() {
                 {/* hear the batch as it stands, slot 1 to 7, before sending it */}
                 <button type="button" disabled={!staged.length} onClick={playBatch} data-tip="Play the songs in the batch, from slot 1 down, before you send it" className="ui-word shrink-0">Play the batch</button>
               </span>
-              <button type="button" onClick={handlePublishSeven} disabled={staged.length < SEVEN || isPublishing} data-tip={over ? `${over} more than seven: they all go in if you send it` : undefined} className="ui-pill shrink-0">{isPublishing ? 'Sending…' : over ? `Send ${staged.length}` : 'Send the batch'}</button>
+              {over ? (
+                <span className="flex shrink-0 items-center gap-4">
+                  <button type="button" onClick={() => handlePublishSeven(SEVEN)} disabled={isPublishing} data-tip={`Send slots 1 to 7; the other ${over} move up to start the next batch`} className="ui-word">Send first 7</button>
+                  <button type="button" onClick={() => handlePublishSeven()} disabled={isPublishing} data-tip={`All ${staged.length}, the ${over} past seven included`} className="ui-pill">{isPublishing ? 'Sending…' : `Send all ${staged.length}`}</button>
+                </span>
+              ) : (
+                <button type="button" onClick={() => handlePublishSeven()} disabled={staged.length < SEVEN || isPublishing} className="ui-pill shrink-0">{isPublishing ? 'Sending…' : 'Send the batch'}</button>
+              )}
             </div>
             {publishError && <p className="pt-3 text-[13px] text-[rgb(240,160,160)]">{publishError}</p>}
             {slots.map(slotRow)}
@@ -349,7 +362,8 @@ export default function RoomSeven() {
               <Mono className="block text-[var(--room-dim)]">{overBar ? 'Drop to add it to the batch' : `↑ The batch · ${batchCount}`}</Mono>
               {staged.length > 0 && <span className="block truncate text-[12px] text-[var(--room-faint)]">{slots.filter(Boolean).map((t) => t.name).join(' · ')}</span>}
             </button>
-            {staged.length >= SEVEN && <button type="button" onClick={handlePublishSeven} disabled={isPublishing} className="ui-pill shrink-0">{isPublishing ? 'Sending…' : over ? `Send ${staged.length}` : 'Send'}</button>}
+            {over > 0 && <button type="button" onClick={() => handlePublishSeven(SEVEN)} disabled={isPublishing} className="ui-word shrink-0">First 7</button>}
+            {staged.length >= SEVEN && <button type="button" onClick={() => handlePublishSeven()} disabled={isPublishing} className="ui-pill shrink-0">{isPublishing ? 'Sending…' : over ? `All ${staged.length}` : 'Send'}</button>}
           </div>
 
           {/* the pool */}
@@ -393,7 +407,8 @@ export default function RoomSeven() {
             return (
               <div key={`${chunk.adderId}-${chunk.addedAt}-${k}`}>
                 <Mono className={`mb-1 flex justify-between border-b border-[var(--room-hair)] pb-2 text-[var(--room-faint)] ${k === 0 ? '' : 'mt-9'}`}><span>{name} · {formatBatchDate(chunk.addedAt)}</span><span>{chunk.tracks.length}</span></Mono>
-                {chunk.tracks.map((item, i) => trackRow(item.track, i, i + 1))}
+                {/* newest first inside a batch too, as the Spotify app's date-added sort showed it */}
+                {chunk.tracks.slice().reverse().map((item, i) => trackRow(item.track, i, i + 1))}
               </div>
             );
           })}

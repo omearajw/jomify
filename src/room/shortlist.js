@@ -17,6 +17,12 @@ const usePools = create((set) => ({
   put: (id, uris) => set((s) => ({ pools: { ...s.pools, [id]: uris } }))
 }));
 
+// a song the Seven's own page took out of the pool
+export function forgetFromPool(poolId, uri) {
+  const have = usePools.getState().pools[poolId];
+  if (Array.isArray(have)) usePools.getState().put(poolId, have.filter((u) => u !== uri));
+}
+
 export function ensurePool(poolId) {
   const { token } = useUserStore.getState();
   if (!token || !poolId || poolId === LIKED_POOL || usePools.getState().pools[poolId]) return;

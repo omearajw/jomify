@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Play } from 'lucide-react';
+import { Play, Heart } from 'lucide-react';
 import { useUserStore } from '../store/userStore';
 import { useSlice } from '../store/selectors';
 import { createPlaylist, uploadPlaylistCoverImage, playContext } from '../services/spotify/api';
@@ -45,6 +45,7 @@ function Tile({ item, size, lit, selected, over, onOpen, onPlay, onMenu, onSelec
     >
       <div className={`relative aspect-square w-full overflow-hidden bg-white/5 ${round ? 'rounded-full' : 'rounded-[4px]'} ${selected ? 'ring-1 ring-[var(--room-paper)]' : ''}`}>
         {item.images?.[0]?.url && <img src={artUrl(item.images, size * 2)} alt="" loading="lazy" decoding="async" draggable="false" className="h-full w-full object-cover" />}
+        {item.type === 'liked' && <span className="grid h-full w-full place-items-center"><Heart className="h-1/4 w-1/4 fill-[var(--room-paper)] text-[var(--room-paper)]" /></span>}
         {onPlay && (
           <button type="button" onClick={(e) => { e.stopPropagation(); onPlay(); }} aria-label={`Play ${item.name}`} className="absolute bottom-2 right-2 grid h-9 w-9 place-items-center rounded-full bg-[var(--room-paper)] text-[#0a0810] opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100" style={{ transitionDuration: 'var(--room-mid)' }}>
             <Play className="ml-0.5 h-4 w-4 fill-current" />
@@ -52,10 +53,12 @@ function Tile({ item, size, lit, selected, over, onOpen, onPlay, onMenu, onSelec
         )}
       </div>
       <p className={`mt-2 truncate text-[13px] ${lit ? 'font-semibold text-[var(--room-paper)]' : 'font-medium text-[var(--room-paper)]/90'}`}>{item.name}</p>
-      <p className="room-mono mt-0.5 truncate text-[var(--room-faint)]">{item.type === 'artist' ? 'Artist' : ownerOf(item)}</p>
+      <p className="room-mono mt-0.5 truncate text-[var(--room-faint)]">{item.type === 'artist' ? 'Artist' : item.type === 'liked' ? 'Your songs' : ownerOf(item)}</p>
     </div>
   );
 }
+
+const LIKED_TILE = { id: 'liked-songs', type: 'liked', name: 'Liked Songs', images: [] };
 
 const Word = ({ lit: on, onClick, children }) => <button type="button" onClick={onClick} aria-pressed={on || undefined} className="ui-word">{children}</button>;
 
@@ -80,11 +83,11 @@ export default function RoomLibrary() {
   const {
     token, profile, playlists: everyPlaylist, albums, followedArtists, customFolders, pinnedItems, currentView, activePlaylistId, currentAlbumId, currentArtistId, activeFolderId, setActiveFolderId,
     librarySort, setLibrarySort, libraryFilter, setLibraryFilter, libraryGridSize, setLibraryGridSize,
-    navigateToPlaylist, navigateToAlbum, navigateToArtist, setContextMenu, addPlaylistToFolder, removePlaylistFromFolder, moveFolder, createFolder, setPlaylists, reorderFolders, reorderPlaylistInFolder
+    navigateToPlaylist, navigateToAlbum, navigateToArtist, setContextMenu, addPlaylistToFolder, removePlaylistFromFolder, moveFolder, createFolder, setPlaylists, reorderFolders, reorderPlaylistInFolder, setCurrentView
   } = useSlice(useUserStore, [
     'token', 'profile', 'playlists', 'albums', 'followedArtists', 'customFolders', 'pinnedItems', 'currentView', 'activePlaylistId', 'currentAlbumId', 'currentArtistId', 'activeFolderId', 'setActiveFolderId',
     'librarySort', 'setLibrarySort', 'libraryFilter', 'setLibraryFilter', 'libraryGridSize', 'setLibraryGridSize',
-    'navigateToPlaylist', 'navigateToAlbum', 'navigateToArtist', 'setContextMenu', 'addPlaylistToFolder', 'removePlaylistFromFolder', 'moveFolder', 'createFolder', 'setPlaylists', 'reorderFolders', 'reorderPlaylistInFolder'
+    'navigateToPlaylist', 'navigateToAlbum', 'navigateToArtist', 'setContextMenu', 'addPlaylistToFolder', 'removePlaylistFromFolder', 'moveFolder', 'createFolder', 'setPlaylists', 'reorderFolders', 'reorderPlaylistInFolder', 'setCurrentView'
   ]);
   const playlists = useMemo(() => everyPlaylist.filter((p) => !isPile(p)), [everyPlaylist]);
   const sort = SORT_OPTIONS.some((o) => o.id === librarySort) ? librarySort : 'spotify';
@@ -216,22 +219,29 @@ export default function RoomLibrary() {
     }
   });
 
-  const lit = (item) => (item.type === 'album' ? currentView === 'album' && currentAlbumId === item.id : item.type === 'artist' ? currentView === 'artist' && currentArtistId === item.id : currentView === 'playlist' && activePlaylistId === item.id);
-  const open = (item) => { if (item.type === 'album') navigateToAlbum(item.id); else if (item.type === 'artist') navigateToArtist(item.id); else navigateToPlaylist(item.id); };
+  const lit = (item) => (item.type === 'liked' ? currentView === 'liked-songs' : item.type === 'album' ? currentView === 'album' && currentAlbumId === item.id : item.type === 'artist' ? currentView === 'artist' && currentArtistId === item.id : currentView === 'playlist' && activePlaylistId === item.id);
+  const open = (item) => { if (item.type === 'liked') setCurrentView('liked-songs'); else if (item.type === 'album') navigateToAlbum(item.id); else if (item.type === 'artist') navigateToArtist(item.id); else navigateToPlaylist(item.id); };
   const play = (item) => {
     if (!token) return;
+    if (item.type === 'liked') {
+      if (!profile?.id) return;
+      const liked = `spotify:user:${profile.id}:collection`;
+      startPlaying({ uri: liked, kind: 'liked', name: 'Liked Songs' }, (deviceId) => playContext(token, deviceId, liked));
+      return;
+    }
     const uri = `spotify:${item.type === 'album' ? 'album' : item.type === 'artist' ? 'artist' : 'playlist'}:${item.id}`;
     startPlaying({ uri, name: item.name }, (deviceId) => playContext(token, deviceId, uri));
   };
   const menu = (item, parentFolderId) => (e) => {
     e.preventDefault();
+    if (item.type === 'liked') return;
     if (item.type === 'artist') setContextMenu({ type: 'artist', artistId: item.id, artist: item, x: e.pageX, y: e.pageY });
     else setContextMenu({ type: item.type === 'album' ? 'album' : 'playlist', playlistId: item.type === 'album' ? null : item.id, albumId: item.type === 'album' ? item.id : null, parentFolderId: parentFolderId ?? null, x: e.pageX, y: e.pageY });
   };
   const tiles = (items, parentFolderId = null) => (
     <div className="room-rise-list grid gap-x-5 gap-y-6" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>
       {items.map((item) => (
-        <Tile key={`${item.type || 'playlist'}-${item.id}`} item={item} size={size} lit={lit(item)} selected={selected.has(item.id)} over={over?.id === item.id ? over.pos : undefined} onOpen={() => open(item)} onPlay={() => play(item)} onMenu={menu(item, parentFolderId)} onSelect={() => toggleSelect(item.id)} drag={item.type === 'artist' ? {} : { ...dragOf(item, parentFolderId), ...tileTarget(item, parentFolderId) }} />
+        <Tile key={`${item.type || 'playlist'}-${item.id}`} item={item} size={size} lit={lit(item)} selected={selected.has(item.id)} over={over?.id === item.id ? over.pos : undefined} onOpen={() => open(item)} onPlay={() => play(item)} onMenu={menu(item, parentFolderId)} onSelect={() => (item.type === 'liked' ? open(item) : toggleSelect(item.id))} drag={item.type === 'artist' || item.type === 'liked' ? {} : { ...dragOf(item, parentFolderId), ...tileTarget(item, parentFolderId) }} />
       ))}
     </div>
   );
@@ -316,7 +326,8 @@ export default function RoomLibrary() {
           {show('playlists') && (
             <>
               <Heading id="playlists" count={loose.length} over={over?.id === 'out' ? 'into' : undefined} drop={dropOn(null)} first={roots.length === 0} open={!collapsed.has('playlists')} onToggle={() => toggleSection('playlists')}>{over?.id === 'out' ? 'Out of any folder' : 'Playlists'}</Heading>
-              {!collapsed.has('playlists') && <div {...dropOn(null)}>{loose.length ? tiles(order(loose)) : <p className="py-4 text-[13px] text-[var(--room-faint)]">Every playlist is in a folder. Drop one here to take it out.</p>}</div>}
+              {/* Liked Songs leads the playlists here as in the tree (Jack, 4 Dec: it was missing from the grid) */}
+              {!collapsed.has('playlists') && <div {...dropOn(null)}>{tiles([LIKED_TILE, ...order(loose)])}{!loose.length && <p className="py-4 text-[13px] text-[var(--room-faint)]">Every other playlist is in a folder. Drop one here to take it out.</p>}</div>}
             </>
           )}
           {show('albums') && looseAlbums.length > 0 && (
