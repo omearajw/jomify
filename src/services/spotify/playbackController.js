@@ -90,9 +90,9 @@ const inCooldown = () => {
   return Boolean(until && Date.now() < until);
 };
 const interpolatedPosition = () => {
-  const { playbackState, positionAt, isLocalActive } = player();
+  const { playbackState, positionAt, isLocalActive, stalled } = player();
   if (!playbackState) return 0;
-  if (playbackState.paused) return playbackState.position;
+  if (playbackState.paused || stalled) return playbackState.position;
   // with no signal, as the bar does (useProgress): this browser's player is asked each second,
   // another device's position stops where it was when the signal went
   const { lost, since } = useSignal.getState();
@@ -943,8 +943,39 @@ function followPlayerWithoutSignal() {
   }).catch(() => {});
 }
 
+// The bar keeps to what this browser's player is really doing, asked every couple of seconds while
+// it plays here (Jack, 4 Dec: it ran on with no signal, when nothing had noticed the signal go): a
+// drift is corrected, and a position that has stopped moving holds the bar (`stalled`) until it
+// moves again
+const TRUTH_EVERY_MS = 2000;
+let truthTimer = null;
+let lastTruth = null;
+function checkPlayerTruth() {
+  const s = player();
+  // the hold is this browser's player's alone: once it isn't the one playing, the bar is the
+  // signal's to stop (useProgress)
+  if (!s.isLocalActive && s.stalled) usePlayerStore.setState({ stalled: false });
+  if (!s.isLocalActive || !s.player?.getCurrentState || s.playbackState?.paused !== false || document.hidden) { lastTruth = null; return; }
+  const deadline = new Promise((resolve) => setTimeout(() => resolve('late'), 1500));
+  Promise.race([s.player.getCurrentState(), deadline]).then((st) => {
+    if (!st || st === 'late' || st.paused) return;
+    const moved = lastTruth === null || st.position !== lastTruth;
+    lastTruth = st.position;
+    const now = player();
+    if (!moved) {
+      if (!now.stalled) log('playback', 'the player stopped moving while playing; holding the bar', `${Math.round(st.position / 1000)}s`);
+      usePlayerStore.setState((p) => ({ stalled: true, playbackState: p.playbackState ? { ...p.playbackState, position: st.position } : p.playbackState, positionAt: Date.now() }));
+      return;
+    }
+    const drift = Math.abs(st.position - interpolatedPosition());
+    if (now.stalled || drift > 1200) usePlayerStore.setState((p) => ({ stalled: false, playbackState: p.playbackState ? { ...p.playbackState, position: st.position } : p.playbackState, positionAt: Date.now() }));
+  }).catch(() => {});
+}
+
 export function startPlaybackController() {
   installSignal();
+  clearInterval(truthTimer);
+  truthTimer = setInterval(checkPlayerTruth, TRUTH_EVERY_MS);
   useSignal.subscribe((st, prev) => {
     if (st.lost === prev.lost) return;
     clearInterval(signalWatch);

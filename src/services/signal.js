@@ -66,5 +66,11 @@ export function installSignal() {
   window.addEventListener('offline', () => noteSignalLost('the browser went offline'));
   // online only means a network is there again; the probe says whether Spotify answers
   window.addEventListener('online', () => { if (useSignal.getState().lost) probeSoon(0); });
+  // A phone freezes a page in the background that isn't making sound, and its timers stop (Chrome
+  // counts silent audio as silence): the moment it wakes, ask at once rather than at the next tick
+  const wake = () => { if (useSignal.getState().lost && !document.hidden) probeSoon(0); };
+  document.addEventListener('visibilitychange', wake);
+  document.addEventListener('resume', wake);
+  window.addEventListener('pageshow', wake);
   if (navigator.onLine === false) noteSignalLost('the browser started offline');
 }

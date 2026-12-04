@@ -9,6 +9,7 @@ export const usePlayerStore = create((set) => ({
   deviceId: null,        // this browser's own Connect device id
   playbackState: null,   // SDK-shaped; remote state is adapted into the same shape
   positionAt: 0,         // Date.now() when playbackState.position was captured
+  stalled: false,        // this browser's player stopped moving while playing (playbackController)
   isShuffled: false,
   repeatMode: 0,         // 0 off, 1 context, 2 track
 
@@ -43,6 +44,9 @@ export const usePlayerStore = create((set) => ({
   setPlaybackState: (state) => set((current) => ({
     playbackState: state,
     positionAt: Date.now(),
+    // a hold survives ordinary updates (other writers would set the bar running again); a new
+    // song or a pause ends it, and the player check ends it once the player moves
+    stalled: current.stalled && !state?.paused && state?.track_window?.current_track?.uri === current.playbackState?.track_window?.current_track?.uri,
     // The SDK payload property is 'shuffle', not 'shuffle_state'
     // With Jomify's queue in charge (src/queue/engine.js), shuffle and repeat are the queue's, and
     // Spotify's own (kept off) must not show

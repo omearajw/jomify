@@ -190,6 +190,11 @@ export function installPauseReferee(d) {
   installed = true;
   window.addEventListener('offline', () => noteNetwork('the browser went offline'));
   window.addEventListener('online', () => { if (recovering) tryRestart('the browser is online again'); });
+  // a frozen page's retry timers stop (a phone freezes background pages that make no sound): when
+  // it wakes or comes back, try at once
+  const wake = (why) => () => { if (recovering && !document.hidden) tryRestart(why); };
+  document.addEventListener('resume', wake('the page woke up'));
+  document.addEventListener('visibilitychange', wake('the app is in view again'));
   onSignalBack(() => { if (recovering) tryRestart('the signal is back'); });
   navigator.connection?.addEventListener?.('change', () => noteNetwork('the connection changed'));
   navigator.mediaDevices?.addEventListener?.('devicechange', noteDevicesChanged);

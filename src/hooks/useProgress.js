@@ -12,6 +12,8 @@ export function useProgress() {
   const lost = useSignal((s) => s.lost);
   const since = useSignal((s) => s.since);
   const isLocalActive = usePlayerStore((s) => s.isLocalActive);
+  // this browser's player has stopped moving while playing (playbackController's check)
+  const stalled = usePlayerStore((s) => s.stalled);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export function useProgress() {
   // really is each second (it plays on through its buffer, then stops); another device's
   // position stops where it was when the signal went.
   const end = lost ? (isLocalActive ? positionAt : Math.max(positionAt, since)) : Math.max(now, positionAt);
-  const elapsed = paused ? 0 : Math.max(0, end - positionAt);
+  const elapsed = paused || stalled ? 0 : Math.max(0, end - positionAt);
   const position = duration ? Math.min(duration, base + elapsed) : base + elapsed;
 
   return { position, duration, paused, track: playbackState?.track_window?.current_track ?? null };
