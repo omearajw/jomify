@@ -68,17 +68,25 @@ async function loadSeven(token, playlistId, onUpdate, isCancelled = () => false)
 // A Seven can draft from Liked Songs (Jack, 7 Nov): the pool's id is then this word, not a playlist
 export const LIKED_POOL = 'liked';
 
+// Rollerz (Jack, 4 Dec): at the start of a new Seven each of you rolls your favourite seven of
+// the other's songs over from the last one. As a pool it is that earlier Seven, only the songs
+// the partner put in: the id is this prefix and the Seven's playlist id.
+export const ROLLERZ_POOL = 'rollerz:';
+export const rollerzSource = (poolId) => (poolId && poolId.startsWith(ROLLERZ_POOL) ? poolId.slice(ROLLERZ_POOL.length) : null);
+
 // The pool's order doesn't matter, so it streams forwards: first page at once, the rest appended
-async function loadPool(token, playlistId, onUpdate, isCancelled = () => false) {
+async function loadPool(token, playlistId, onUpdate, isCancelled = () => false, onlyBy = null) {
+  const from = rollerzSource(playlistId);
   const data = playlistId === LIKED_POOL
     ? await fetchInitialLikedSongs(token).then((page) => ({ id: LIKED_POOL, name: 'Liked Songs', tracks: page }))
-    : await fetchPlaylistDetails(token, playlistId);
-  let items = [...data.tracks.items];
+    : await fetchPlaylistDetails(token, from || playlistId);
+  const keep = (list) => (from ? list.filter((it) => it?.added_by?.id === onlyBy) : list);
+  let items = keep([...data.tracks.items]);
   let next = data.tracks.next;
   if (!isCancelled()) onUpdate({ ...data, tracks: { ...data.tracks, items, next } });
   while (next && !isCancelled()) {
     const page = await fetchMoreTracks(token, next);
-    items = [...items, ...(page.items || [])];
+    items = [...items, ...keep(page.items || [])];
     next = page.next;
     if (!isCancelled()) onUpdate({ ...data, tracks: { ...data.tracks, items, next } });
   }
@@ -231,7 +239,7 @@ export function useSevenView() {
     if (token && poolPlaylistId && isWorkspaceOpen) {
       let cancelled = false;
       // A pool that failed to load used to leave the spinner for good
-      loadPool(token, poolPlaylistId, setPoolPlaylist, () => cancelled).catch((err) => {
+      loadPool(token, poolPlaylistId, setPoolPlaylist, () => cancelled, thisSeven?.partnerId || null).catch((err) => {
         if (cancelled) return;
         console.error('Pool playlist failed to load:', err);
         setPoolError(err?.message === 'RATE_LIMITED' ? 'Spotify is rate-limiting Jomify right now.' : "Couldn't load that playlist.");
@@ -239,6 +247,7 @@ export function useSevenView() {
       return () => { cancelled = true; };
     }
     return undefined;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, poolPlaylistId, isWorkspaceOpen, poolAttempt]);
 
   // --- COLLABORATOR HYDRATION ---
@@ -258,7 +267,9 @@ export function useSevenView() {
   }, [sevens, thisSeven, activePlaylistId]);
 
   useEffect(() => {
-    if (!token || !isWorkspaceOpen || partnerSevens.length === 0) return;
+    // loaded whenever the Seven is open, not only while building: the batches' Rollerz labels
+    // read it too
+    if (!token || partnerSevens.length === 0) return;
 
     const partnerId = thisSeven?.partnerId || null;
     let cancelled = false;
@@ -267,6 +278,7 @@ export function useSevenView() {
 
     Promise.all(
       partnerSevens.map(async (seven) => ({
+        id: seven.playlistId,
         name: knownPlaylists.find(p => p.id === seven.playlistId)?.name || 'another Seven',
         meta: await fetchSevenTrackMeta(token, seven.playlistId).catch(() => null)
       }))
@@ -274,15 +286,18 @@ export function useSevenView() {
       .then((results) => {
         if (cancelled) return;
         const matches = {};
+        // who put each song into the other Sevens, for spotting Rollerz
+        const addedBy = {};
         let checked = 0;
         results.forEach(({ name, meta }) => {
           if (!meta) return; // this Seven could not be read, so it was not checked
           checked += 1;
-          meta.forEach(({ uri }) => {
+          meta.forEach(({ uri, addedById }) => {
             if (uri && !matches[uri]) matches[uri] = { playlistName: name };
+            if (uri) (addedBy[uri] = addedBy[uri] || new Set()).add(addedById);
           });
         });
-        setCrossSevenHistory({ partnerId, matches, checked, failed: results.length - checked });
+        setCrossSevenHistory({ partnerId, matches, addedBy, checked, failed: results.length - checked });
       })
       .catch((err) => {
         console.error('Cross-Seven duplicate check failed:', err);
@@ -291,7 +306,7 @@ export function useSevenView() {
       });
 
     return () => { cancelled = true; };
-  }, [token, isWorkspaceOpen, partnerSevens, thisSeven?.partnerId]);
+  }, [token, partnerSevens, thisSeven?.partnerId]);
 
   const isCheckingHistory = partnerSevens.length > 0 && crossSevenHistory.partnerId !== thisSeven?.partnerId;
 
@@ -329,9 +344,21 @@ export function useSevenView() {
     }
     result.push({ adderId: currentAdder, tracks: currentChunk, addedAt: currentChunk[0]?.added_at });
 
+    // Rollerz: someone's first batch in this Seven whose every song the other person put into an
+    // earlier Seven between the two of them (Jack's rule, 4 Dec)
+    const addedBy = crossSevenHistory.partnerId === thisSeven?.partnerId ? crossSevenHistory.addedBy : null;
+    if (addedBy) {
+      const seen = new Set();
+      for (const chunk of result) {
+        if (seen.has(chunk.adderId)) continue;
+        seen.add(chunk.adderId);
+        chunk.rollerz = chunk.tracks.every((it) => [...(addedBy[it.track?.uri] || [])].some((by) => by && by !== chunk.adderId));
+      }
+    }
+
     // Reverse the array so the most recent batch is index 0
     return result.reverse();
-  }, [playlist]);
+  }, [playlist, crossSevenHistory, thisSeven?.partnerId]);
 
 const turnIndicator = useMemo(() => {
     if (!playlist?.tracks?.items || playlist.tracks.items.length === 0) return "Ready for Track 1";
@@ -365,7 +392,12 @@ const turnIndicator = useMemo(() => {
     if (!token || !track) return;
     const items = poolPlaylist?.tracks?.items || [];
     const index = items.findIndex((i) => i.track?.uri === track.uri);
-    if (poolPlaylistId === LIKED_POOL && index !== -1) {
+    if (rollerzSource(poolPlaylistId) && index !== -1) {
+      // the partner's songs alone, in a list: a playlist offset would land among everyone's
+      const list = items.map((i) => i.track).filter(Boolean);
+      const at = list.findIndex((t) => t.uri === track.uri);
+      startPlaying({ kind: 'list', name: poolPlaylist?.name || 'Rollerz', tracks: list, start: at, track }, (deviceId) => playUris(token, deviceId, list.slice(at).map((t) => t.uri), 0));
+    } else if (poolPlaylistId === LIKED_POOL && index !== -1) {
       // as Liked Songs itself, so Next goes on through the whole library
       const userId = profile?.id;
       const uris = items.map((i) => i.track?.uri).filter(Boolean);
@@ -377,7 +409,7 @@ const turnIndicator = useMemo(() => {
   const reorderPool = (from, to) => {
     const items = poolPlaylist?.tracks?.items || [];
     // Spotify keeps Liked Songs in the order they were liked; apps can't move them
-    if (!token || !poolPlaylistId || poolPlaylistId === LIKED_POOL || from === to || from === to - 1 || from < 0 || from >= items.length || to < 0 || to > items.length) return;
+    if (!token || !poolPlaylistId || poolPlaylistId === LIKED_POOL || rollerzSource(poolPlaylistId) || from === to || from === to - 1 || from < 0 || from >= items.length || to < 0 || to > items.length) return;
     const landing = to > from ? to - 1 : to;
     const move = (list, a, b) => { const next = [...list]; const [moved] = next.splice(a, 1); next.splice(b, 0, moved); return next; };
     setPoolPlaylist((prev) => (prev ? { ...prev, tracks: { ...prev.tracks, items: move(prev.tracks.items, from, landing) } } : prev));
@@ -390,7 +422,8 @@ const turnIndicator = useMemo(() => {
 
   // Out of the pool, from its row (× or the menu). Liked Songs as the pool is an unlike.
   const removeFromPool = async (track) => {
-    if (!token || !poolPlaylistId || !track?.uri) return;
+    // a Rollerz pool is an earlier Seven: nothing is taken out of it
+    if (!token || !poolPlaylistId || !track?.uri || rollerzSource(poolPlaylistId)) return;
     const items = poolPlaylist?.tracks?.items || [];
     const at = items.findIndex((it) => it.track?.uri === track.uri);
     setPoolPlaylist((prev) => (prev ? { ...prev, tracks: { ...prev.tracks, items: prev.tracks.items.filter((it) => it.track?.uri !== track.uri) } } : prev));
@@ -442,6 +475,16 @@ const turnIndicator = useMemo(() => {
     }
   };
 
+  // Only the partner's songs in this Seven, newest first (Jack, 4 Dec: to choose Rollerz by ear)
+  const playPartnerSongs = () => {
+    const newest = newestFirst();
+    if (!token || !newest || !thisSeven?.partnerId) return;
+    const theirs = new Set(playlist.tracks.items.filter((i) => i.added_by?.id === thisSeven.partnerId).map((i) => i.track?.uri));
+    const list = newest.filter((t) => theirs.has(t.uri));
+    if (!list.length) { toast(`No songs from ${partnerDisplayName || 'them'} here yet`); return; }
+    startPlaying({ kind: 'list', name: `${partnerDisplayName || 'Their'} songs · ${view?.name || 'Seven'}`, tracks: list, start: 0, track: list[0] }, (deviceId) => playUris(token, deviceId, list.map((t) => t.uri), 0));
+  };
+
   const handleTrackSelect = (trackUri) => {
     if (!token || !playlist) return;
     const newest = newestFirst();
@@ -453,6 +496,6 @@ const turnIndicator = useMemo(() => {
   };
 
   return {
-    playPoolTrack, reorderPool, removeFromPool, token, activePlaylistId, playlists, profile, allStaged, addStagedTrack, removeStagedTrack, clearStagedTracks, setStagedSeven, navigateToArtist, navigateToAlbum, sevens, updateSeven, setContextMenu, openTrackMenu, stagedSeven, currentPlayingTrack, isCurrentTrackPaused, isShuffled, isMobile, playFromTop, shufflePlay, playlist, setPlaylist, summary, view, stillLoading, isWorkspaceOpen, setIsWorkspaceOpen, workspacePane, setWorkspacePane, poolPlaylist, setPoolPlaylist, poolError, setPoolError, poolAttempt, setPoolAttempt, poolQuery, setPoolQuery, poolNeedle, poolMatches, isPublishing, setIsPublishing, publishError, setPublishError, thisSeven, poolPlaylistId, setPoolPlaylistId, crossSevenHistory, setCrossSevenHistory, draggedIdx, setDraggedIdx, dragOverIdx, setDragOverIdx, collaborators, loadError, setLoadError, loadedSevenId, partnerSevens, isCheckingHistory, crossSevenMatches, partnerDisplayName, chunks, mainPlaylistUris, handlePublishSeven, handleTrackSelect, turnIndicator
+    playPoolTrack, reorderPool, removeFromPool, playPartnerSongs, token, activePlaylistId, playlists, profile, allStaged, addStagedTrack, removeStagedTrack, clearStagedTracks, setStagedSeven, navigateToArtist, navigateToAlbum, sevens, updateSeven, setContextMenu, openTrackMenu, stagedSeven, currentPlayingTrack, isCurrentTrackPaused, isShuffled, isMobile, playFromTop, shufflePlay, playlist, setPlaylist, summary, view, stillLoading, isWorkspaceOpen, setIsWorkspaceOpen, workspacePane, setWorkspacePane, poolPlaylist, setPoolPlaylist, poolError, setPoolError, poolAttempt, setPoolAttempt, poolQuery, setPoolQuery, poolNeedle, poolMatches, isPublishing, setIsPublishing, publishError, setPublishError, thisSeven, poolPlaylistId, setPoolPlaylistId, crossSevenHistory, setCrossSevenHistory, draggedIdx, setDraggedIdx, dragOverIdx, setDragOverIdx, collaborators, loadError, setLoadError, loadedSevenId, partnerSevens, isCheckingHistory, crossSevenMatches, partnerDisplayName, chunks, mainPlaylistUris, handlePublishSeven, handleTrackSelect, turnIndicator
   };
 }

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { useUserStore } from '../store/userStore';
 import { toast } from '../store/toastStore';
 import { addTracksToPlaylist, removeTrackFromPlaylist, fetchPlaylistDetails, fetchMoreTracks, toggleTrackLike } from '../services/spotify/api';
-import { LIKED_POOL } from '../views/Library/useSevenView';
+import { LIKED_POOL, rollerzSource } from '../views/Library/useSevenView';
 import { log } from '../services/debugLog';
 
 // The Sevens control (Jack, 27 Nov): the playing song onto a Seven's pool, or into its batch,
@@ -25,7 +25,7 @@ export function forgetFromPool(poolId, uri) {
 
 export function ensurePool(poolId) {
   const { token } = useUserStore.getState();
-  if (!token || !poolId || poolId === LIKED_POOL || usePools.getState().pools[poolId]) return;
+  if (!token || !poolId || poolId === LIKED_POOL || rollerzSource(poolId) || usePools.getState().pools[poolId]) return;
   usePools.getState().put(poolId, 'loading');
   (async () => {
     const uris = [];
@@ -109,6 +109,8 @@ export async function toPool(seven, track) {
   const name = sevenName(seven);
   const pool = seven.poolPlaylistId;
   const batchAction = () => (inBatch(useUserStore.getState(), seven, track) ? [] : [{ label: 'Put in the batch', onClick: () => toBatch(seven, track) }]);
+  // a Rollerz pool is an earlier Seven, not somewhere to add songs: the batch is where they go
+  if (rollerzSource(pool)) { toBatch(seven, track); return; }
   if (!pool) {
     toast(`${name} has no pool yet`, { action: { label: 'Choose one', onClick: () => useUserStore.getState().navigateToPlaylist(seven.playlistId) } });
     return;

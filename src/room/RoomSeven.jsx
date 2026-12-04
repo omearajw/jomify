@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Play, Shuffle, X } from 'lucide-react';
-import { useSevenView, formatBatchDate, LIKED_POOL } from '../views/Library/useSevenView';
+import { useSevenView, formatBatchDate, LIKED_POOL, ROLLERZ_POOL, rollerzSource } from '../views/Library/useSevenView';
 import { searchSpotify, checkTracksLiked, playUris } from '../services/spotify/api';
 import { startPlaying } from '../queue/play';
 import { useUserStore } from '../store/userStore';
@@ -30,7 +30,7 @@ const SEVEN = 7;
 export default function RoomSeven() {
   const {
     token, activePlaylistId, playlists, profile, view, playlist, stillLoading, loadError, chunks, turnIndicator, collaborators,
-    stagedSeven, removeStagedTrack, setStagedSeven, handlePublishSeven, isPublishing, publishError, playPoolTrack, reorderPool, removeFromPool, setPoolPlaylist, setContextMenu,
+    stagedSeven, removeStagedTrack, setStagedSeven, handlePublishSeven, isPublishing, publishError, playPoolTrack, reorderPool, removeFromPool, playPartnerSongs, setPoolPlaylist, setContextMenu,
     poolPlaylist, poolError, setPoolError, setPoolAttempt, poolQuery, setPoolQuery, poolMatches, poolPlaylistId, setPoolPlaylistId,
     thisSeven, partnerDisplayName, partnerSevens, isCheckingHistory, crossSevenMatches, mainPlaylistUris,
     isWorkspaceOpen, setIsWorkspaceOpen, handleTrackSelect, playFromTop, shufflePlay, isShuffled, openTrackMenu,
@@ -159,9 +159,11 @@ export default function RoomSeven() {
   const total = view.tracks?.total ?? 0;
   const facts = [thisSeven?.partnerName ? `with ${partnerDisplayName || thisSeven.partnerName}` : 'A Seven', `${total} songs`, thisSeven?.active === false ? 'finished' : turnIndicator.replace('Next up: ', '').replace(profile?.display_name || '\u0000', 'your') + (turnIndicator.includes(profile?.display_name || '\u0000') ? ' turn' : "'s turn")].join(' · ');
 
+  // a Rollerz pool is songs from an earlier Seven: rolling them over is the point, not a repeat
+  const rollerzPool = Boolean(rollerzSource(poolPlaylistId));
   const markOf = (track) => {
     if (mainPlaylistUris.has(track.uri)) return 'in this Seven';
-    const sent = crossSevenMatches[track.uri];
+    const sent = rollerzPool ? null : crossSevenMatches[track.uri];
     return sent ? `sent before · ${sent.playlistName}` : stagedUris.has(track.uri) ? 'in the batch' : null;
   };
   const poolItems = (poolPlaylist?.tracks?.items || []).map((i) => i.track).filter(Boolean);
@@ -171,7 +173,7 @@ export default function RoomSeven() {
     const taken = Boolean(mark);
     const current = isSameTrack(track, currentPlayingTrack);
     const isSel = sel.zone === 'pool' && selected.has(track.uri);
-    const canSort = !onSpotify && !poolQuery.trim() && poolPlaylistId !== LIKED_POOL;
+    const canSort = !onSpotify && !poolQuery.trim() && poolPlaylistId !== LIKED_POOL && !rollerzPool;
     return (
       <div
         key={`${track.uri}-${i}`}
@@ -206,7 +208,7 @@ export default function RoomSeven() {
         onClick={(e) => { if (e.shiftKey || e.metaKey || e.ctrlKey) { pick('pool', candidates.map((t) => t.uri), track.uri, e); return; } if (sel.uris.length) letGo(); if (!taken && !stagedUris.has(track.uri)) placeAt(track, slots.indexOf(null)); }}
         // a pool row's menu can also take the song out of the pool (Jack, 4 Dec)
         onContextMenu={(e) => {
-          if (onSpotify || poolPlaylistId === LIKED_POOL) { openTrackMenu(e, track); return; }
+          if (onSpotify || poolPlaylistId === LIKED_POOL || rollerzPool) { openTrackMenu(e, track); return; }
           e.preventDefault();
           setContextMenu({ type: 'track', x: e.pageX, y: e.pageY, track, sourcePlaylistId: poolPlaylistId, onRemoved: (t) => setPoolPlaylist((prev) => (prev ? { ...prev, tracks: { ...prev.tracks, items: prev.tracks.items.filter((it) => it.track?.uri !== t.uri) } } : prev)) });
         }}
@@ -222,7 +224,7 @@ export default function RoomSeven() {
           <Artists artists={track.artists} inRow className="block truncate text-[11.5px] text-[var(--room-dim)]" />
         </span>
         {mark ? <Mono className="shrink-0 text-[var(--room-faint)]">{mark}</Mono> : <Mono className="shrink-0 text-[var(--room-faint)] opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100">Add</Mono>}
-        {!onSpotify && <button type="button" onClick={(e) => { e.stopPropagation(); removeFromPool(track); }} aria-label={`Take ${track.name} out of the pool`} className="grid h-6 w-6 shrink-0 place-items-center text-[var(--room-faint)] opacity-0 hover:text-[var(--room-paper)] group-hover:opacity-100 pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:opacity-100"><X className="h-3.5 w-3.5" /></button>}
+        {!onSpotify && !rollerzPool && <button type="button" onClick={(e) => { e.stopPropagation(); removeFromPool(track); }} aria-label={`Take ${track.name} out of the pool`} className="grid h-6 w-6 shrink-0 place-items-center text-[var(--room-faint)] opacity-0 hover:text-[var(--room-paper)] group-hover:opacity-100 pointer-coarse:h-10 pointer-coarse:w-10 pointer-coarse:opacity-100"><X className="h-3.5 w-3.5" /></button>}
       </div>
     );
   };
@@ -312,6 +314,7 @@ export default function RoomSeven() {
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
             <button type="button" onClick={() => (isShuffled ? shufflePlay() : playFromTop())} aria-label={`Play ${view.name}`} className="grid h-[40px] w-[40px] place-items-center rounded-full bg-[var(--room-paper)] text-[#0a0810] transition-transform hover:scale-105 active:scale-95"><Play className="ml-0.5 h-4 w-4 fill-current" /></button>
             <button type="button" onClick={shufflePlay} aria-label="Shuffle play" className={`transition-colors ${isShuffled ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'}`}><Shuffle className="h-4 w-4" /></button>
+            {thisSeven?.partnerId && <Word tip={`Only the songs ${partnerDisplayName || 'they'} put in, newest first`} onClick={playPartnerSongs}>Play {partnerDisplayName || 'their'}'s songs</Word>}
             <span className="ml-1 flex flex-wrap items-center gap-x-4 gap-y-2 @max-md:ml-0 @max-md:basis-full">
               <Word lit={building} tip="Choose your seven songs from the pool and send them" onClick={() => { setPlain(false); setIsWorkspaceOpen(true); }}>Build{staged.length ? ` · ${batchCount}` : ''}</Word>
               <Word lit={!building && !plain} tip="Every batch sent so far, newest first, by who sent it" onClick={() => { setPlain(false); setIsWorkspaceOpen(false); }}>The Seven so far</Word>
@@ -379,11 +382,22 @@ export default function RoomSeven() {
                 <select value={poolPlaylistId} onChange={(e) => setPoolPlaylistId(e.target.value)} aria-label="Pool playlist" className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--room-dim)] outline-none [&>option]:bg-[var(--room-solid)]">
                   <option value="">Choose a playlist to draft from</option>
                   <option value={LIKED_POOL}>Liked Songs</option>
-                  {playlists.filter((p) => p.id !== activePlaylistId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  {partnerSevens.length > 0 && (
+                    <optgroup label={`Rollerz: ${partnerDisplayName || 'their'} songs from`}>
+                      {partnerSevens.map((x) => <option key={x.playlistId} value={ROLLERZ_POOL + x.playlistId}>{(playlists.find((p) => p.id === x.playlistId)?.name || 'an earlier Seven')} · Rollerz</option>)}
+                    </optgroup>
+                  )}
+                  <optgroup label="Playlists">
+                    {playlists.filter((p) => p.id !== activePlaylistId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </optgroup>
                 </select>
                 {isCheckingHistory && <Mono className="shrink-0 text-[var(--room-faint)]">Checking other Sevens</Mono>}
                 {!isCheckingHistory && partnerSevens.length > 0 && <Mono className="shrink-0 text-[var(--room-faint)]">{partnerSevens.length} other Seven{partnerSevens.length === 1 ? '' : 's'} checked</Mono>}
               </div>
+            )}
+            {/* your first batch in a new Seven is your Rollerz: offer the last Seven with them as the pool */}
+            {!onSpotify && !rollerzPool && partnerSevens.length > 0 && !chunks.some((c) => c.adderId === profile?.id) && (
+              <p className="pt-3 text-[13px] text-[var(--room-dim)]">Your first batch here is your Rollerz. <Word onClick={() => setPoolPlaylistId(ROLLERZ_POOL + partnerSevens[partnerSevens.length - 1].playlistId)}>Pick from {playlists.find((p) => p.id === partnerSevens[partnerSevens.length - 1].playlistId)?.name || 'the last Seven'}</Word></p>
             )}
             {!onSpotify && poolError && !poolPlaylist && <p className="pt-4 text-[13px] text-[var(--room-dim)]">{poolError} <Word onClick={() => { setPoolError(''); setPoolAttempt((n) => n + 1); }}>Try again</Word></p>}
             {!onSpotify && poolPlaylistId && !poolPlaylist && !poolError && <Mono className="pt-4 text-[var(--room-faint)]">Loading the pool</Mono>}
@@ -406,7 +420,7 @@ export default function RoomSeven() {
             const name = collaborators[chunk.adderId]?.display_name || (chunk.adderId === profile?.id ? 'You' : partnerDisplayName) || chunk.adderId;
             return (
               <div key={`${chunk.adderId}-${chunk.addedAt}-${k}`}>
-                <Mono className={`mb-1 flex justify-between border-b border-[var(--room-hair)] pb-2 text-[var(--room-faint)] ${k === 0 ? '' : 'mt-9'}`}><span>{name} · {formatBatchDate(chunk.addedAt)}</span><span>{chunk.tracks.length}</span></Mono>
+                <Mono className={`mb-1 flex justify-between border-b border-[var(--room-hair)] pb-2 text-[var(--room-faint)] ${k === 0 ? '' : 'mt-9'}`}><span>{name} · {formatBatchDate(chunk.addedAt)}{chunk.rollerz ? ' · Rollerz' : ''}</span><span>{chunk.tracks.length}</span></Mono>
                 {/* newest first inside a batch too, as the Spotify app's date-added sort showed it */}
                 {chunk.tracks.slice().reverse().map((item, i) => trackRow(item.track, i, i + 1))}
               </div>
