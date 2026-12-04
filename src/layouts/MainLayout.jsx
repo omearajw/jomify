@@ -1,4 +1,5 @@
 import Tooltips from '../components/Tooltips';
+import PatchNotes from '../components/PatchNotes';
 import { useEffect, useState, lazy, Suspense } from 'react';
 import Sidebar from './Sidebar';
 import PlayerBar from './PlayerBar';
@@ -193,6 +194,7 @@ export default function MainLayout({ children }) {
         <SyncConflictDialog />
         <PictureViewer />
         {registerServiceWorker && <UpdatePrompt />}
+        <PatchNotes />
       </div>
     );
   }
@@ -211,6 +213,7 @@ export default function MainLayout({ children }) {
         <PictureViewer />
         <ShortcutsHelp />
         {registerServiceWorker && <UpdatePrompt />}
+        <PatchNotes />
       </div>
     );
   }
@@ -262,6 +265,7 @@ export default function MainLayout({ children }) {
       <ShortcutsHelp />
       {isZenMode && <Suspense fallback={null}><ZenMode /></Suspense>}
       {registerServiceWorker && <UpdatePrompt />}
+        <PatchNotes />
     </div>
   );
 }

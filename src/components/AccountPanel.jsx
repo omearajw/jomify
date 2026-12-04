@@ -15,6 +15,7 @@ import { isDemo } from '../demo/boot';
 import { newQueueOn, whenPlaylistEnds } from '../queue/settings';
 import { Keyboard } from 'lucide-react';
 import { CONTROLS } from '../room/controls';
+import { usePatchNotes } from '../patchNotes';
 
 const ENDINGS = [
   { id: 'spotify', label: 'Let Spotify choose', hint: "Spotify's own autoplay carries on with songs it picks" },
@@ -333,7 +334,7 @@ export default function AccountPanel({ variant = 'footer', tagline = '' }) {
       <Choice label="When a playlist ends" value={whenPlaylistEnds(playbackSettings)} options={newQueueOn(playbackSettings) ? ENDINGS.filter((e) => e.id !== 'spotify') : ENDINGS} onChange={(v) => setPlaybackSetting('whenPlaylistEnds', v)} />
       <Choice label="Queue" value={newQueueOn(playbackSettings) ? 'new' : 'old'} options={QUEUES} onChange={(v) => setPlaybackSetting('queueEngine', v === 'new')} />
 
-      <p className="pt-4 room-mono text-[var(--room-faint)]">App</p>
+      <p className="pt-4 room-mono flex items-center justify-between text-[var(--room-faint)]"><span>App</span><button type="button" onClick={() => usePatchNotes.getState().showAll()} className="ui-word">What's new</button></p>
       <Choice label="Open on" value={playbackSettings?.startupPage || 'resume'} options={STARTS} onChange={(v) => setPlaybackSetting('startupPage', v)} />
       <Choice label="Layout" value={playbackSettings?.newLayout ?? 'on'} options={LAYOUTS} onChange={(v) => setPlaybackSetting('newLayout', v)} />
       {(playbackSettings?.newLayout ?? 'on') === 'on' && <ModeSwitches off={playbackSettings?.modesOff || []} onToggle={(id) => { const off = playbackSettings?.modesOff || []; setPlaybackSetting('modesOff', off.includes(id) ? off.filter((x) => x !== id) : [...off, id]); }} />}
