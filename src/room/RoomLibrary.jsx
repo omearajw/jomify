@@ -239,7 +239,8 @@ export default function RoomLibrary() {
     else setContextMenu({ type: item.type === 'album' ? 'album' : 'playlist', playlistId: item.type === 'album' ? null : item.id, albumId: item.type === 'album' ? item.id : null, parentFolderId: parentFolderId ?? null, x: e.pageX, y: e.pageY });
   };
   const tiles = (items, parentFolderId = null) => (
-    <div className="room-rise-list grid gap-x-5 gap-y-6" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${size}px, 1fr))` }}>
+    // at half (the phone's condensed page) the covers shrink so a row holds three, not one
+    <div className="room-rise-list grid gap-x-5 gap-y-6 half:gap-x-3 half:gap-y-4 half:[--tile:96px]" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(var(--tile, ${size}px), 1fr))` }}>
       {items.map((item) => (
         <Tile key={`${item.type || 'playlist'}-${item.id}`} item={item} size={size} lit={lit(item)} selected={selected.has(item.id)} over={over?.id === item.id ? over.pos : undefined} onOpen={() => open(item)} onPlay={() => play(item)} onMenu={menu(item, parentFolderId)} onSelect={() => (item.type === 'liked' ? open(item) : toggleSelect(item.id))} drag={item.type === 'artist' || item.type === 'liked' ? {} : { ...dragOf(item, parentFolderId), ...tileTarget(item, parentFolderId) }} />
       ))}
@@ -308,7 +309,8 @@ export default function RoomLibrary() {
         </span>
         <span className="mx-1 h-3 w-px bg-[var(--room-hair)] @max-md:hidden" aria-hidden="true" />
         <span className="contents @max-md:hidden">{['small', 'medium', 'large'].map((id) => <Word key={id} lit={(libraryGridSize || 'medium') === id} onClick={() => setLibraryGridSize(id)}>{id[0].toUpperCase()}</Word>)}</span>
-        <span className="ml-auto flex items-center gap-5 @max-md:ml-0">
+        {/* making things needs the whole sheet: at half (the phone's condensed page) they wait for full */}
+        <span className="ml-auto flex items-center gap-5 @max-md:ml-0 half:hidden">
           <Word onClick={() => setPlaylistDialog(true)}>New playlist</Word>
           <Word onClick={() => setFolderDialog(true)}>New folder</Word>
           <Word onClick={() => setImportOpen(true)}>Import from Spotify</Word>

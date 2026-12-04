@@ -59,7 +59,8 @@ export function useRoomState({ phone = false } = {}) {
     let left = null;
     try { left = localStorage.getItem(layerKey); } catch { /* blocked */ }
     // (the phone's sheet shows the library's covers page at full, PhoneRoom.jsx)
-    const start = left === 'full' ? (OPEN_VIEWS.has(view) || PAGE_VIEWS.has(view) || takesLayerOn(phone, view) || (phone && view === 'library') ? 'full' : 'half') : left === 'half' ? 'half' : 'closed';
+    // (the phone's sheet shows the page at either stop, so it comes back at the stop it was left at)
+    const start = left === 'full' ? (phone || OPEN_VIEWS.has(view) || PAGE_VIEWS.has(view) || takesLayerOn(phone, view) ? 'full' : 'half') : left === 'half' ? 'half' : 'closed';
     if (!loggedStart) { loggedStart = true; log('room', 'opened', `at ${useUserStore.getState().openedAt} on ${view}; left ${left || 'never'}, opens ${start}`); }
     return start;
   });
@@ -91,8 +92,10 @@ export function useRoomState({ phone = false } = {}) {
     if (at === -1) return;
     const prev = h[at];
     useUserStore.setState({ viewHistory: h.slice(0, at), currentView: prev.view, activePlaylistId: prev.playlistId, currentArtistId: prev.artistId, currentAlbumId: prev.albumId, activeFolderId: prev.folderId, currentUserId: prev.userId ?? null });
-    // on the phone Unadded is its own screen under the sheet, so Back to it puts the sheet down
-    setLayer(phone && prev.view === 'unadded' ? 'closed' : 'full');
+    // on the phone Unadded is its own screen under the sheet, so Back to it puts the sheet down;
+    // otherwise the phone keeps the stop it is at (the page is the same at both)
+    if (phone) setLayer((l) => (prev.view === 'unadded' ? 'closed' : l === 'closed' ? 'half' : l));
+    else setLayer('full');
   }, [phone]);
   // where the layer was when it was last put away, so the edge brings it back there
   const lastOpen = useRef('half');
@@ -122,6 +125,8 @@ export function useRoomState({ phone = false } = {}) {
     if (isSeven) setList('sevens');
     else if (LIST_OF_VIEW[currentView]) setList(LIST_OF_VIEW[currentView]);
     if (phone && currentView === 'unadded') setLayer('closed');
+    // the phone keeps the stop you are at: half is the same page condensed, not a list to leave
+    else if (phone && (OPEN_VIEWS.has(currentView) || PAGE_VIEWS.has(currentView) || LIST_OF_VIEW[currentView])) { if (layer === 'closed') setLayer('half'); }
     else if (takesLayer(currentView) || OPEN_VIEWS.has(currentView)) setLayer('full');
     else if (LIST_OF_VIEW[currentView] && layer === 'closed') setLayer('half');
   }
@@ -132,9 +137,9 @@ export function useRoomState({ phone = false } = {}) {
   const lit = railOf(currentView, list);
   const pick = useCallback((id) => {
     if (id === 'account') { setAccountOpen(true); return; }
-    // on the phone the sheet shows an open thing in place of its list, at half too, so the list's
-    // own pick goes to the list rather than putting the sheet away
-    if (phone && lit === id && layer !== 'closed' && OPEN_VIEWS.has(currentView) && !isSeven && LISTS[id]) { setCurrentView(id); return; }
+    // on the phone the sheet shows one page: a launcher word goes to its own page from anything
+    // opened under it (a playlist, a Seven), and only on that page does it put the sheet away
+    if (phone && lit === id && layer !== 'closed' && currentView !== id && LISTS[id]) { setCurrentView(id); return; }
     if (lit === id && layer !== 'closed') { close(); return; }
     if (id === 'unadded' && !pileId) { toast('Make a playlist called "unadded songs" first: that is the pile Unadded works from', { tone: 'info' }); return; }
     if (PAGE_VIEWS.has(id)) {
@@ -155,7 +160,7 @@ export function useRoomState({ phone = false } = {}) {
     }
     if (currentView !== id) setCurrentView(id);
     else setLayer(takesLayerOn(phone, id) ? 'full' : phone && id === 'unadded' ? 'closed' : 'half');
-  }, [currentView, layer, list, lit, setCurrentView, setAccountOpen, close, pileId, phone, isSeven]);
+  }, [currentView, layer, list, lit, setCurrentView, setAccountOpen, close, pileId, phone]);
 
   return {
     currentView, setCurrentView, isZenMode, setAccountOpen, activePlaylistId, currentAlbumId, currentArtistId,

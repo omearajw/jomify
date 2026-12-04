@@ -358,6 +358,18 @@ considered and rejected: that corner belongs to nothing, and a control should si
 changes; on the phone the one column makes the two the same. *Why:* Jack, 14 Oct, who asked for
 the argument rather than agreement.
 
+**2026-12-04 — On the phone, half is the page condensed, not the list.** The Mac's stops are
+widths: half is the list, full adds the open page beside it, and both are seen. Copied to the
+phone's one column, half had to choose between the list and the page, so the same handle showed a
+list here and a cut-down page there, and you picked a stop for what it let you do. Now the sheet
+always shows the current page, the same page at both stops: half condensed (a compact head, the
+rows; covers three to a row), enough to work in for some things; full all of it (Find, Sort,
+making playlists). Each launcher word opens its page (Library is the covers page, Sevens the
+Sevens page); from anything opened under it the word goes back to that page, and on the page
+itself it puts the sheet down. Opening something keeps the stop you are at, and so does Back;
+"More ↑" beside Back raises the sheet. Unadded keeps its own screen under the sheet. *Why:* Jack,
+4 Dec ("you can't work in a list that only takes half the screen"), after the critique of 27 Nov.
+
 ## 6. The library layer
 
 What the layer has to do, from §2, in the order it matters:
@@ -397,7 +409,7 @@ setting offers "Open the library on: what I was doing / pins", default what I wa
 same rule as "Open on: resume" at launch and the party rejoin window. *Why:* library round 2;
 "quick" says the thing you were doing is the thing you want, and pins are already in the tree.
 On the phone the right column opens *over* the tree (a push with a way back): there is no room
-for two columns, so the phone library is the shelf in shape, with the same tree at its head.
+for two columns, so the phone library is the shelf in shape, with the same tree at its head. (Superseded on the phone, 4 Dec: §5, half is the page condensed.)
 
 **2026-10-13 — The open playlist keeps the hero: cover, name, facts, Play, then rows — with the
 cover's light behind it.** Three rearrangements were tried (cover on the right, cover as a

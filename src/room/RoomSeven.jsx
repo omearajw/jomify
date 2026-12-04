@@ -306,11 +306,12 @@ export default function RoomSeven() {
   return (
     <div className="relative min-h-full pb-12" style={{ fontFamily: 'var(--font-room)' }}>
       {/* the head: the Seven, its facts, the two faces */}
-      <header className="flex items-end gap-6">
-        <div className="h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[5px] bg-white/5 @max-md:h-[84px] @max-md:w-[84px]">{coverUrl && <img src={coverUrl} alt="" className="h-full w-full object-cover" draggable="false" />}</div>
+      {/* narrow, the cover sits at the top of the title block, not at the foot of a tall one */}
+      <header className="flex items-end gap-6 @max-md:items-start @max-md:gap-4">
+        <div className="h-[112px] w-[112px] shrink-0 overflow-hidden rounded-[5px] bg-white/5 @max-md:h-[84px] @max-md:w-[84px] half:h-[64px] half:w-[64px]">{coverUrl && <img src={coverUrl} alt="" className="h-full w-full object-cover" draggable="false" />}</div>
         <div className="min-w-0 flex-1 pb-1">
-          <Mono className="text-[var(--room-faint)]">Seven · {facts}</Mono>
-          <h1 className="mt-2 truncate text-[30px] @max-md:text-[24px] font-semibold leading-[1.05] tracking-[-0.025em] text-[var(--room-paper)]">{view.name}</h1>
+          <Mono className="text-[var(--room-faint)] half:line-clamp-1">Seven · {facts}</Mono>
+          <h1 className="mt-2 truncate text-[30px] @max-md:text-[24px] half:mt-1 half:text-[20px] font-semibold leading-[1.05] tracking-[-0.025em] text-[var(--room-paper)]">{view.name}</h1>
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
             <button type="button" onClick={() => (isShuffled ? shufflePlay() : playFromTop())} aria-label={`Play ${view.name}`} className="grid h-[40px] w-[40px] place-items-center rounded-full bg-[var(--room-paper)] text-[#0a0810] transition-transform hover:scale-105 active:scale-95"><Play className="ml-0.5 h-4 w-4 fill-current" /></button>
             <button type="button" onClick={shufflePlay} aria-label="Shuffle play" className={`transition-colors ${isShuffled ? 'text-[var(--room-paper)]' : 'text-[var(--room-faint)] hover:text-[var(--room-dim)]'}`}><Shuffle className="h-4 w-4" /></button>
