@@ -6,6 +6,7 @@ import { create } from 'zustand';
 // since they last looked. Only what someone would notice goes in (new, changed, fixed), in the
 // second person; internal work stays out. `id` is permanent: the seen list is kept by it.
 export const PATCH_NOTES = [
+  { id: '2026-12-04-rollerz-labels', date: '2026-12-04', kind: 'fixed', text: 'Rollerz are labelled when your first batch in a Seven has even one of the other person\'s songs from an earlier Seven, so near-misses are no longer left out.' },
   { id: '2026-12-04-whats-new', date: '2026-12-04', kind: 'new', text: 'This note: after an update, Jomify tells you what changed. Read it again any time from Settings.' },
   { id: '2026-12-04-rollerz', date: '2026-12-04', kind: 'new', text: 'Rollerz: pick your first batch of a new Seven from the other person\'s songs in your last Seven. Earlier Rollerz batches are labelled.' },
   { id: '2026-12-04-partner-songs', date: '2026-12-04', kind: 'new', text: 'Play only the other person\'s songs in a Seven.' },

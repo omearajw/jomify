@@ -344,15 +344,16 @@ export function useSevenView() {
     }
     result.push({ adderId: currentAdder, tracks: currentChunk, addedAt: currentChunk[0]?.added_at });
 
-    // Rollerz: someone's first batch in this Seven whose every song the other person put into an
-    // earlier Seven between the two of them (Jack's rule, 4 Dec)
+    // Rollerz: someone's first batch in this Seven with at least one song the other person put
+    // into an earlier Seven between the two of them (Jack, 4 Dec: needing every song missed real
+    // Rollerz, where one song didn't quite match)
     const addedBy = crossSevenHistory.partnerId === thisSeven?.partnerId ? crossSevenHistory.addedBy : null;
     if (addedBy) {
       const seen = new Set();
       for (const chunk of result) {
         if (seen.has(chunk.adderId)) continue;
         seen.add(chunk.adderId);
-        chunk.rollerz = chunk.tracks.every((it) => [...(addedBy[it.track?.uri] || [])].some((by) => by && by !== chunk.adderId));
+        chunk.rollerz = chunk.tracks.some((it) => [...(addedBy[it.track?.uri] || [])].some((by) => by && by !== chunk.adderId));
       }
     }
 
